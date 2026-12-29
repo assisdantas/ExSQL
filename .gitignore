@@ -29,6 +29,7 @@ __recovery/
 
 # Dados gerados pela aplicação
 data/layout.ini
+data/connections.db
 logs/
 *.db-journal
 *.db-wal

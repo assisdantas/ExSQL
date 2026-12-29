@@ -5,16 +5,15 @@ unit umain;
 interface
 
 uses
-  Classes, SysUtils, SQLDBLib, SQLDB, IBConnection, SQLite3Conn, DB,
+  Classes, SysUtils, SQLDB, IBConnection, SQLite3Conn, DB,
   Forms, Controls, Graphics, Dialogs, StdCtrls, DBGrids,
   ComCtrls, ExtCtrls, PairSplitter, Buttons, lazutf8, SynEdit,
-  SynHighlighterSQL, StrUtils, RegExpr, Windows, SynEditTypes, SynEditKeyCmds,
+  SynHighlighterSQL, StrUtils, RegExpr,
   SynCompletion, LCLType, Menus, ActnList, Types, MSSQLConn, PQConnection,
-  OracleConnection, ODBCConn, mysql80conn, Grids, uconnfactory, IniFiles, TypInfo;
+  OracleConnection, ODBCConn, mysql80conn, Grids, uconnfactory, uqueryexec,
+  ublockselector, IniFiles, TypInfo;
 
 type
-
-  TSQLExecThread = class;
 
   { TfrmMain }
 
@@ -101,7 +100,6 @@ type
     StatusBar1: TStatusBar;
     SynCompletion1: TSynCompletion;
     SynSQLSyn1: TSynSQLSyn;
-    Timer1: TTimer;
     Timer2: TTimer;
     ToolBar1: TToolBar;
     ToolBar2: TToolBar;
@@ -147,20 +145,14 @@ type
     procedure tvwConnectionExpanding(Sender: TObject; Node: TTreeNode; var AllowExpansion: Boolean);
     procedure DBGrid1TitleClick(Column: TColumn);
     procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
+    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure MenuItem14Click(Sender: TObject);
     procedure MenuItem15Click(Sender: TObject);
-    procedure SQLQuery1AfterOpen(DataSet: TDataSet);
-    procedure SQLQuery1BeforeOpen(DataSet: TDataSet);
-    procedure SynEdit1Click(Sender: TObject);
-    procedure SynEdit1CommandProcessed(Sender: TObject; var Command: TSynEditorCommand; var AChar: TUTF8Char;
-      Data: pointer);
     procedure SynEdit1KeyPress(Sender: TObject; var Key: char);
-    procedure SynEdit1StatusChange(Sender: TObject; Changes: TSynStatusChanges);
-    procedure Timer1Timer(Sender: TObject);
     procedure Timer2Timer(Sender: TObject);
     procedure tvwConnectionDblClick(Sender: TObject);
     procedure tvwConnectionSelectionChanged(Sender: TObject);
@@ -169,7 +161,6 @@ type
     procedure ExPairSplitterEditorRiseze(Sender: Tobject);
   private
     LastWord: string;
-    DoOpen: Boolean;
     FBaseCompletionWords: TStringList;
     { Estado da execução em background (ver TSQLExecThread) — só uma execução
       por vez em todo o app, já que Memo1/Panel3/StatusBar1 são compartilhados
@@ -181,147 +172,40 @@ type
     FExecEditor: TSynEdit;
     FExecConnName: String;
     FExecConn: TDatabase;
-    FExecStartCount: Int64;
+    FExecStartNs: Int64;
     FExecCancelRequested: Boolean;
     procedure RefreshSchemaAutocomplete;
     procedure PopulateSchemaNodes(ConnNode: TTreeNode; Info: TConnectionInfo);
-    function GetLastStatementFromScript(const Script: String): String;
     procedure PrepareExecSQL(Which: String);
     procedure ExecutionThreadDone;
     function FriendlyFieldTypeName(aType: TFieldType): String;
     procedure SetColumnTitlesWithTypes(aTab: TTabSheet; aQuery: TSQLQuery);
-    procedure SelectSQLBlock(aSynEdit: TSynEdit);
     procedure TitleOrderUpdate(aGrid: TDBGrid; aField, aDirection: String);
     procedure CreateTabEdit(ConnName: String; ConnType: Integer; Conn: TCustomConnection);
-    procedure VerifyConnStatus;
     procedure UpdateActionsForActiveTab;
     function FindConnectionInfoByName(const aName: String): TConnectionInfo;
-    function IsSelectSQL(const SQLText: string): Boolean;
-    function GetSQLBlockAtCursor(SynEdit: TSynEdit): string;
     function GetCurrentWordAtCursor(aSynEdit: TSynEdit): string;
     function GetActiveSynEdit: TSynEdit;
-    function OpenExec(Query: TSQLQuery; aSQL: String): String;
-    function RemoveOrderBy(const aSQL: String): String;
-    function GetCurrentOrderBy(const aSQL: String; out AField, ADirection: String): Boolean;
     function ConType(aCodType: Integer): Integer;
     procedure SaveWindowLayout;
     procedure LoadWindowLayout;
+    procedure ClearConnections;
+    { Nomes das abas com alterações não confirmadas; aConnName vazio = todas. }
+    function PendingTabs(const aConnName: String): String;
+    function CanDropConnection(const aConnName: String): Boolean;
   public
-
-  end;
-
-  { TSQLExecThread }
-
-  { Executa a query/script em background para permitir cancelar e mostrar um
-    cronômetro sem travar a UI (antes disso, Query.Open/ExecuteScript rodavam
-    direto na thread principal, bloqueando a aplicação inteira até terminar).
-    Só toca em objetos de banco de dados (TSQLQuery/TSQLScript/TSQLTransaction)
-    aqui — nenhum controle visual é acessado fora de Synchronize/da thread
-    principal, já que LCL não é thread-safe. }
-  TSQLExecThread = class(TThread)
-  private
-    FForm: TfrmMain;
-    FQuery: TSQLQuery;
-    FScript: TSQLScript;
-    FTrans: TSQLTransaction;
-    FWhich: String;
-    FSQL: String;
-    FScriptText: String;
-    FHistoryText: String;
-    FErrorMessage: String;
-    FRowsAffected: Integer;
-    FHasError: Boolean;
-    FElapsedNs: Int64;
-  protected
-    procedure Execute; override;
-  public
-    constructor Create(aForm: TfrmMain; aQuery: TSQLQuery; aScript: TSQLScript; aTrans: TSQLTransaction;
-      const aWhich, aSQL, aScriptText: String);
+    procedure LoadConnections;
   end;
 
 var
   frmMain: TfrmMain;
-  UsuarioWT, SenhaDB, AliasDB, UsuarioDB, CodRotina: String;
 
 implementation
 
 {$R *.lfm}
 
 uses
-  ucreateconn, utils, uabout, uhistory;
-
-constructor TSQLExecThread.Create(aForm: TfrmMain; aQuery: TSQLQuery; aScript: TSQLScript; aTrans: TSQLTransaction;
-  const aWhich, aSQL, aScriptText: String);
-begin
-  inherited Create(True);
-  FreeOnTerminate := True;
-  FForm := aForm;
-  FQuery := aQuery;
-  FScript := aScript;
-  FTrans := aTrans;
-  FWhich := aWhich;
-  FSQL := aSQL;
-  FScriptText := aScriptText;
-  if FWhich = 'query' then
-    FHistoryText := aSQL
-  else
-    FHistoryText := aScriptText;
-end;
-
-procedure TSQLExecThread.Execute;
-var
-  StartCount, EndCount, Frequency: Int64;
-  LastStatement: String;
-begin
-  FHasError := False;
-  QueryPerformanceFrequency(Frequency);
-  QueryPerformanceCounter(StartCount);
-  try
-    try
-      if FWhich = 'query' then
-      begin
-        if FTrans.Active then
-          FTrans.EndTransaction;
-        FTrans.StartTransaction;
-
-        FQuery.SQL.Text := FSQL;
-        FForm.OpenExec(FQuery, FSQL);
-        FRowsAffected := FQuery.RowsAffected;
-      end
-      else
-      begin
-        if FTrans.Active then
-          FTrans.EndTransaction;
-        FTrans.StartTransaction;
-
-        FScript.Script.Text := FScriptText;
-        FScript.ExecuteScript;
-        FRowsAffected := -1;
-
-        { Convenção comum em clientes SQL: se a última instrução do script for
-          um SELECT, mostra o resultado na grid (reaproveitando a mesma
-          transação já aberta pelo script, sem commitar/descartar nada). }
-        LastStatement := FForm.GetLastStatementFromScript(FScriptText);
-        if (LastStatement <> '') and FForm.IsSelectSQL(LastStatement) then
-        begin
-          FQuery.Close;
-          FQuery.SQL.Text := LastStatement;
-          FQuery.Open;
-        end;
-      end;
-    except
-      on E: Exception do
-      begin
-        FHasError := True;
-        FErrorMessage := E.Message;
-      end;
-    end;
-  finally
-    QueryPerformanceCounter(EndCount);
-    FElapsedNs := ((EndCount - StartCount) * 1000000000) div Frequency;
-    Synchronize(@FForm.ExecutionThreadDone);
-  end;
-end;
+  Contnrs, ucreateconn, uabout, uhistory, uconnstore, uhistorystore, ulog, upaths, usqltext;
 
 { TfrmMain }
 
@@ -344,7 +228,7 @@ begin
 
   ActiveEditor := GetActiveSynEdit;
   if Assigned(ActiveEditor) then
-    ActiveEditor.Font := FontDialog1.Font;
+    ActiveEditor.Font.Assign(FontDialog1.Font);
 end;
 
 procedure TfrmMain.MenuItem15Click(Sender: TObject);
@@ -362,32 +246,6 @@ begin
   Result := nil;
   if not Assigned(PageControl1.ActivePage) then Exit;
   Result := TSynEdit(PageControl1.ActivePage.FindComponent('TabSQLEditor'));
-end;
-
-procedure TfrmMain.SQLQuery1AfterOpen(DataSet: TDataSet);
-begin
-  Screen.Cursor := crDefault;
-end;
-
-procedure TfrmMain.SQLQuery1BeforeOpen(DataSet: TDataSet);
-begin
-  Screen.Cursor := crSQLWait;
-end;
-
-procedure TfrmMain.SynEdit1Click(Sender: TObject);
-begin
-  if Trim(TSynEdit(Sender).Text) <> '' then
-  begin
-    Timer1.Enabled := False;
-    Timer1.Enabled := True;
-  end;
-end;
-
-procedure TfrmMain.SynEdit1CommandProcessed(Sender: TObject; var Command: TSynEditorCommand; var AChar: TUTF8Char;
-  Data: pointer);
-begin
-  {Timer1.Enabled := False;
-  Timer1.Enabled := True;}
 end;
 
 procedure TfrmMain.SynEdit1KeyPress(Sender: TObject; var Key: char);
@@ -413,26 +271,6 @@ begin
   end
   else
     Timer2.Enabled := False;
-end;
-
-procedure TfrmMain.SynEdit1StatusChange(Sender: TObject; Changes: TSynStatusChanges);
-begin
-  {if (scCaretX in Changes) or (scCaretY in Changes) then
-  begin
-    Timer1.Enabled := False;
-    Timer1.Enabled := True;
-  end;}
-end;
-
-procedure TfrmMain.Timer1Timer(Sender: TObject);
-var
-  ActiveEditor: TSynEdit;
-begin
-  Timer1.Enabled := False; // desativa para não repetir
-
-  ActiveEditor := GetActiveSynEdit;
-  if Assigned(ActiveEditor) then
-    SelectSQLBlock(ActiveEditor);
 end;
 
 procedure TfrmMain.Timer2Timer(Sender: TObject);
@@ -661,6 +499,7 @@ var
   ErrorLine: Integer;
   Reg: TRegExpr;
   TDS: TDataSource;
+  TTrans: TTabTransaction;
 begin
   { Chamado via Synchronize a partir de TSQLExecThread.Execute — roda na
     thread principal, então já pode tocar em controles visuais livremente. }
@@ -678,7 +517,7 @@ begin
       TDS.DataSet := FExecQuery;
   end;
 
-  ElapsedNs := FExecThread.FElapsedNs;
+  ElapsedNs := FExecThread.ElapsedNs;
   Hours := ElapsedNs div 3600000000000;
   ElapsedNs := ElapsedNs mod 3600000000000;
   Minutes := ElapsedNs div 60000000000;
@@ -690,15 +529,12 @@ begin
 
   Panel3.Visible := True;
 
-  if FExecThread.FHasError then
+  if FExecThread.HasError then
   begin
-    ToolButton4.Enabled := False;
-    ToolButton5.Enabled := False;
-
     if FExecCancelRequested then
       Memo1.Lines.Add(GetDateTime + ': Execução cancelada pelo usuário (conexão fechada à força).')
     else
-      Memo1.Lines.Add(FExecThread.FErrorMessage);
+      Memo1.Lines.Add(FExecThread.ErrorMessage);
 
     Memo1.SelStart := Length(Memo1.Text);
 
@@ -711,7 +547,7 @@ begin
       Reg := TRegExpr.Create;
       try
         Reg.Expression := 'line\s+(\d+)';
-        if Reg.Exec(FExecThread.FErrorMessage) then
+        if Reg.Exec(FExecThread.ErrorMessage) then
           ErrorLine := StrToIntDef(Reg.Match[1], -1);
       finally
         Reg.Free;
@@ -728,18 +564,21 @@ begin
   end
   else
   begin
-    ToolButton4.Enabled := True;
-    ToolButton5.Enabled := True;
-
-    Memo1.Lines.Add(GetDateTime + ': Alterações anteriores descartadas.');
-    Memo1.Lines.Add(GetDateTime + ': Linhas afetadas: ' + IntToStr(FExecThread.FRowsAffected));
+    Memo1.Lines.Add(GetDateTime + ': Linhas afetadas: ' + IntToStr(FExecThread.RowsAffected));
     Memo1.Lines.Add(GetDateTime + ': Informações da execução:');
     Memo1.Lines.Add('    Tempo de execução: ' + FormatedTime);
 
     if Assigned(FExecQuery) and FExecQuery.Active then
       SetColumnTitlesWithTypes(FExecTab, FExecQuery);
 
-    AddHistoryEntry(FExecConnName, FExecThread.FHistoryText);
+    AddHistoryEntry(FExecConnName, FExecThread.SQL);
+  end;
+
+  if Assigned(FExecTab) and not FExecCancelRequested then
+  begin
+    TTrans := FExecTab.FindComponent('TabTransac') as TTabTransaction;
+    if Assigned(TTrans) and TTrans.HasPendingWork then
+      Memo1.Lines.Add(GetDateTime + ': Transação aberta. Use Commit para aplicar ou Rollback para desfazer.');
   end;
 
   UpdateActionsForActiveTab;
@@ -760,11 +599,11 @@ var
   TTab: TTabSheet;
   TQuery: TSQLQuery;
   TScript: TSQLScript;
-  TTrans: TSQLTransaction;
+  TTrans: TTabTransaction;
   TEditor: TSynEdit;
   TDS: TDataSource;
   DBConnected: Boolean;
-  aSQL, aScriptText: String;
+  aSQL: String;
 begin
   if Assigned(FExecThread) then
   begin
@@ -780,16 +619,14 @@ begin
 
   TQuery := TTab.FindComponent('TabQuery') as TSQLQuery;
   TScript := TTab.FindComponent('TabScript') as TSQLScript;
-  TTrans := TTab.FindComponent('TabTransac') as TSQLTransaction;
+  TTrans := TTab.FindComponent('TabTransac') as TTabTransaction;
   TEditor := TTab.FindComponent('TabSQLEditor') as TSynEdit;
   TDS := TTab.FindComponent('TabDataSource') as TDataSource;
 
   if not Assigned(TEditor) then Exit;
 
-  if Which = 'script' then
-    DBConnected := TScript.DataBase.Connected
-  else
-    DBConnected := TQuery.DataBase.Connected;
+  { DataBase fica nil quando a conexão da aba é desconectada. }
+  DBConnected := Assigned(TQuery.DataBase) and TQuery.DataBase.Connected;
 
   if not DBConnected then
   begin
@@ -819,7 +656,7 @@ begin
       Delete(aSQL, Length(aSQL), 1);
   end
   else
-    aScriptText := TEditor.Text;
+    aSQL := TEditor.Text;
 
   Panel3.Visible := False;
   Memo1.Clear;
@@ -838,7 +675,7 @@ begin
   if Assigned(TDS) then
     TDS.DataSet := nil;
 
-  QueryPerformanceCounter(FExecStartCount);
+  FExecStartNs := MonotonicNs;
   StatusBar1.Panels[0].Text := 'Executando... 00:00:00';
   TimerExec.Enabled := True;
 
@@ -846,56 +683,8 @@ begin
   actScriptExecute.Enabled := False;
   actCancelExecution.Enabled := True;
 
-  FExecThread := TSQLExecThread.Create(Self, TQuery, TScript, TTrans, Which, aSQL, aScriptText);
+  FExecThread := TSQLExecThread.Create(TQuery, TScript, TTrans, Which = 'script', aSQL, @ExecutionThreadDone);
   FExecThread.Start;
-end;
-
-procedure TfrmMain.SelectSQLBlock(aSynEdit: TSynEdit);
-var
-  CurLine: Integer;
-  StartLine, EndLine: Integer;
-begin
-  CurLine := aSynEdit.CaretY;
-
-  // Subir até linha em branco ou topo
-  StartLine := CurLine;
-  while (StartLine > 1) and (Trim(aSynEdit.Lines[StartLine - 1]) <> '') do
-    Dec(StartLine);
-
-  // Descer até linha em branco ou fim
-  EndLine := CurLine;
-  while (EndLine < aSynEdit.Lines.Count) and (Trim(aSynEdit.Lines[EndLine]) <> '') do
-    Inc(EndLine);
-
-  aSynEdit.BlockBegin := Point(1, StartLine);
-  aSynEdit.BlockEnd   := Point(Length(aSynEdit.Lines[EndLine - 1]) + 1, EndLine);
-end;
-
-function TfrmMain.IsSelectSQL(const SQLText: string): Boolean;
-var
-  Trimmed: string;
-begin
-  Trimmed := Trim(SQLText);
-  Result := AnsiStartsText('SELECT', UpperCase(Trimmed)) or
-            AnsiStartsText('WITH', UpperCase(Trimmed));
-end;
-
-function TfrmMain.GetSQLBlockAtCursor(SynEdit: TSynEdit): string;
-var
-  StartLine, EndLine, i: Integer;
-begin
-  StartLine := SynEdit.CaretY;
-  EndLine := SynEdit.CaretY;
-
-  while (StartLine > 1) and (Pos(';', SynEdit.Lines[StartLine - 1]) = 0) do
-    Dec(StartLine);
-
-  while (EndLine < SynEdit.Lines.Count) and (Pos(';', SynEdit.Lines[EndLine - 1]) = 0) do
-    Inc(EndLine);
-
-  Result := '';
-  for i := StartLine - 1 to EndLine - 1 do
-    Result := Result + SynEdit.Lines[i] + LineEnding;
 end;
 
 function TfrmMain.GetCurrentWordAtCursor(aSynEdit: TSynEdit): string;
@@ -922,98 +711,6 @@ begin
     Result := Result + Line[StartPos];
     Inc(StartPos);
   end;
-end;
-
-function TfrmMain.OpenExec(Query: TSQLQuery; aSQL: String): String;
-var
-  Info: TSQLStatementInfo;
-begin
-  Info := Query.SQLConnection.GetStatementInfo(aSQL);
-
-  case Info.StatementType of
-    stSelect, stSelectForUpd:
-    begin
-      Query.Open;  // SELECT precisa abrir o dataset
-      Result := 'Linhas afetadas: '; // INSERT, UPDATE, DELETE, etc
-      DoOpen := True;
-    end
-    else
-    begin
-      Query.ExecSQL; // INSERT, UPDATE, DELETE, etc
-      Result := 'Linhas afetadas: ';
-      DoOpen := False;
-    end;
-  end;
-end;
-
-function TfrmMain.RemoveOrderBy(const aSQL: String): String;
-var
-  PosOrder: Integer;
-begin
-  { LastDelimiter trata o 1º argumento como um conjunto de caracteres, não uma
-    substring — usar Pos evita cortar a SQL no último O/R/D/E/B/Y/espaço que
-    aparecer nela (ex.: truncava "...FROM people" para "...FROM peopl", pois
-    o 'E' final de "people" batia com um dos caracteres de "ORDER BY"). }
-  PosOrder := Pos('ORDER BY', UpperCase(aSQL));
-  if PosOrder > 0 then
-    Result := Trim(Copy(aSQL, 1, PosOrder - 1))
-  else
-    Result := aSQL;
-end;
-
-function TfrmMain.GetLastStatementFromScript(const Script: String): String;
-var
-  Parts: TStringList;
-  i: Integer;
-begin
-  { Split ingênuo por ';' (mesmo nível de simplicidade já usado em RemoveOrderBy/
-    SelectSQLBlock nesta base de código) — não trata ';' dentro de strings
-    literais, aceitável para o uso típico de scripts deste app. }
-  Result := '';
-  Parts := TStringList.Create;
-  try
-    Parts.StrictDelimiter := True;
-    Parts.Delimiter := ';';
-    Parts.DelimitedText := Script;
-    for i := Parts.Count - 1 downto 0 do
-    begin
-      if Trim(Parts[i]) <> '' then
-      begin
-        Result := Trim(Parts[i]);
-        Break;
-      end;
-    end;
-  finally
-    Parts.Free;
-  end;
-end;
-
-function TfrmMain.GetCurrentOrderBy(const aSQL: String; out AField, ADirection: String): Boolean;
-var
-  PosOrder, SpacePos: Integer;
-  Suffix: String;
-begin
-  Result := False;
-  AField := '';
-  ADirection := 'ASC';
-
-  PosOrder := Pos('ORDER BY', UpperCase(aSQL));
-  if PosOrder = 0 then Exit;
-
-  Suffix := Trim(Copy(aSQL, PosOrder + Length('ORDER BY'), MaxInt));
-  if Suffix = '' then Exit;
-
-  SpacePos := Pos(' ', Suffix);
-  if SpacePos > 0 then
-  begin
-    AField := Copy(Suffix, 1, SpacePos - 1);
-    if UpperCase(Trim(Copy(Suffix, SpacePos + 1, MaxInt))) = 'DESC' then
-      ADirection := 'DESC';
-  end
-  else
-    AField := Suffix;
-
-  Result := True;
 end;
 
 function TfrmMain.ConType(aCodType: Integer): Integer;
@@ -1067,10 +764,11 @@ var
   Tab: TTabSheet;
   TabPairSplitterEditor: TPairSplitter;
   TabSQLEditor: TSynEdit;
+  TabSelector: TSQLBlockSelector;
   TabDataGrid: TDBGrid;
   TabSQLQuery: TSQLQuery;
   TabSQLScript: TSQLScript;
-  TabTrans: TSQLTransaction;
+  TabTrans: TTabTransaction;
   TabDS: TDataSource;
   TabDB: TDatabase;
 begin
@@ -1099,11 +797,11 @@ begin
   TabSQLEditor.Parent := TabPairSplitterEditor.Sides[0];
   TabSQLEditor.Align := alClient;
   TabSQLEditor.Highlighter := SynSQLSyn1;
-  TabSQLEditor.Font := FontDialog1.Font;
-  TabSQLEditor.OnClick := @SynEdit1Click;
+  TabSQLEditor.Font.Assign(FontDialog1.Font);
+  TabSelector := TSQLBlockSelector.Create(Tab, TabSQLEditor);
+  TabSelector.Name := 'TabSelector';
+  TabSQLEditor.OnClick := @TabSelector.EditorClick;
   TabSQLEditor.OnKeyPress := @SynEdit1KeyPress;
-  TabSQLEditor.OnStatusChange := @SynEdit1StatusChange;
-  TabSQLEditor.OnCommandProcessed := @SynEdit1CommandProcessed;
 
   case ConnType of
     Ord(dbMSSQL):
@@ -1124,7 +822,7 @@ begin
       raise Exception.Create('Tipo de conexão não suportado.');
   end;
 
-  TabTrans := TSQLTransaction.Create(Tab);
+  TabTrans := TTabTransaction.Create(Tab);
   TabTrans.DataBase := TabDB;
   TabTrans.Name := 'TabTransac';
 
@@ -1220,46 +918,26 @@ end;
 procedure TfrmMain.UpdateActionsForActiveTab;
 var
   TTab: TTabSheet;
-  TTrans: TSQLTransaction;
-  TransActive: Boolean;
+  TTrans: TTabTransaction;
+  HasPending: Boolean;
 begin
   TTab := PageControl1.ActivePage;
-  TransActive := False;
+  HasPending := False;
 
   if Assigned(TTab) then
   begin
-    TTrans := TTab.FindComponent('TabTransac') as TSQLTransaction;
-    TransActive := Assigned(TTrans) and TTrans.Active;
+    TTrans := TTab.FindComponent('TabTransac') as TTabTransaction;
+    HasPending := Assigned(TTrans) and TTrans.HasPendingWork;
   end;
 
-  actCommit.Enabled := TransActive;
-  actRollback.Enabled := TransActive;
+  actCommit.Enabled := HasPending;
+  actRollback.Enabled := HasPending;
 end;
 
 procedure TfrmMain.PageControl1Change(Sender: TObject);
 begin
   UpdateActionsForActiveTab;
   RefreshSchemaAutocomplete;
-end;
-
-procedure TfrmMain.VerifyConnStatus;
-var
-  Info: TConnectionInfo;
-begin
-  Info := TConnectionInfo(tvwConnection.Selected.Data);
-
-  if Assigned(Info) then
-  begin
-    if GlobalConnManager.IsConnected(Info.aName) then
-    begin
-      actDisconnect.Enabled := True;
-      actConnect.Enabled := False;
-    end else
-    begin
-      actDisconnect.Enabled := False;
-      actConnect.Enabled := True;
-    end;
-  end;
 end;
 
 procedure TfrmMain.actNewConnExecute(Sender: TObject);
@@ -1337,6 +1015,7 @@ procedure TfrmMain.actDisconnectExecute(Sender: TObject);
 begin
   if Assigned(tvwConnection.Selected) then
   begin
+    if not CanDropConnection(tvwConnection.Selected.Text) then Exit;
     GlobalConnManager.DisconnectByName(tvwConnection.Selected.Text);
     actDisconnect.Enabled := False;
     actConnect.Enabled := True;
@@ -1377,7 +1056,6 @@ end;
 procedure TfrmMain.actDeleteConnExecute(Sender: TObject);
 var
   ConnectionInfo: TConnectionInfo;
-  Query: TSQLQuery;
 begin
   if not (Assigned(tvwConnection.Selected) and Assigned(tvwConnection.Selected.Data)) then
     Exit;
@@ -1389,48 +1067,24 @@ begin
     mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then
     Exit;
 
+  if not CanDropConnection(ConnectionInfo.aName) then Exit;
   GlobalConnManager.DisconnectByName(ConnectionInfo.aName);
 
-  Query := TSQLQuery.Create(nil);
-  Query.DataBase := MainConn;
-  Query.Transaction := MainTrans;
-
   try
-    try
-      with Query do
-      begin
-        Close;
-        SQL.Clear;
-        SQL.Text := 'DELETE FROM CONNECTION WHERE CODCONN = :CODCONN';
-        ParamByName('CODCONN').AsInteger := ConnectionInfo.aCodConn;
-
-        if MainTrans.Active then MainTrans.EndTransaction;
-        MainTrans.StartTransaction;
-
-        ExecSQL;
-        MainTrans.Commit;
-
-        LoadConnections;
-      end;
-    except
-      on E: Exception do
-      begin
-        MainTrans.Rollback;
-        MessageDlg('ExSQL',
-          'Ocorreu um erro ao excluir a conexão "'+E.Message+'".',
-          mtError, [mbOk], 0, mbOk);
-      end;
-    end;
-  finally
-    FreeAndNil(Query);
+    DeleteConnection(ConnectionInfo.aCodConn);
+    LoadConnections;
+  except
+    on E: Exception do
+      MessageDlg('ExSQL',
+        'Ocorreu um erro ao excluir a conexão "'+E.Message+'".',
+        mtError, [mbOk], 0, mbOk);
   end;
 end;
 
 procedure TfrmMain.actCopyConnExecute(Sender: TObject);
 var
   ConnectionInfo: TConnectionInfo;
-  Query: TSQLQuery;
-  NewName: String;
+  OriginalName, NewName: String;
 begin
   if not (Assigned(tvwConnection.Selected) and Assigned(tvwConnection.Selected.Data)) then
     Exit;
@@ -1447,51 +1101,21 @@ begin
     Exit;
   end;
 
-  Query := TSQLQuery.Create(nil);
-  Query.DataBase := MainConn;
-  Query.Transaction := MainTrans;
-
+  { A senha já está protegida em aPassword e é copiada como está. }
+  OriginalName := ConnectionInfo.aName;
   try
+    ConnectionInfo.aName := NewName;
     try
-      with Query do
-      begin
-        Close;
-        SQL.Clear;
-        { A senha é copiada já criptografada (aPassword vem direto do banco), sem
-          precisar decodificá-la e recriptografá-la. }
-        SQL.Text :=
-          'INSERT INTO CONNECTION (NAME, DATABASE, HOST, PORT, LIBRARY, CHARSET, USER, PASSWORD, CODTYPE) ' +
-          'VALUES (:NAME, :DATABASE, :HOST, :PORT, :LIBRARY, :CHARSET, :USER, :PASSWORD, :CODTYPE)';
-
-        ParamByName('NAME').AsString := NewName;
-        ParamByName('DATABASE').AsString := ConnectionInfo.aDatabase;
-        if ConnectionInfo.aHost <> '' then ParamByName('HOST').AsString := ConnectionInfo.aHost else ParamByName('HOST').Clear;
-        if ConnectionInfo.aPort > 0 then ParamByName('PORT').AsInteger := ConnectionInfo.aPort else ParamByName('PORT').Clear;
-        ParamByName('LIBRARY').AsString := ConnectionInfo.aLibrary;
-        if ConnectionInfo.aCharset <> '' then ParamByName('CHARSET').AsString := ConnectionInfo.aCharset else ParamByName('CHARSET').Clear;
-        if ConnectionInfo.aUser <> '' then ParamByName('USER').AsString := ConnectionInfo.aUser else ParamByName('USER').Clear;
-        if ConnectionInfo.aPassword <> '' then ParamByName('PASSWORD').AsString := ConnectionInfo.aPassword else ParamByName('PASSWORD').Clear;
-        ParamByName('CODTYPE').AsInteger := ConnectionInfo.aCodType;
-
-        if MainTrans.Active then MainTrans.EndTransaction;
-        MainTrans.StartTransaction;
-
-        ExecSQL;
-        MainTrans.Commit;
-
-        LoadConnections;
-      end;
-    except
-      on E: Exception do
-      begin
-        MainTrans.Rollback;
-        MessageDlg('ExSQL',
-          'Ocorreu um erro ao copiar a conexão "'+E.Message+'".',
-          mtError, [mbOk], 0, mbOk);
-      end;
+      InsertConnection(ConnectionInfo);
+    finally
+      ConnectionInfo.aName := OriginalName;
     end;
-  finally
-    FreeAndNil(Query);
+    LoadConnections;
+  except
+    on E: Exception do
+      MessageDlg('ExSQL',
+        'Ocorreu um erro ao copiar a conexão "'+E.Message+'".',
+        mtError, [mbOk], 0, mbOk);
   end;
 end;
 
@@ -1548,7 +1172,7 @@ end;
 procedure TfrmMain.actCloseExecute(Sender: TObject);
 var
   ActiveTab: TTabSheet;
-  TTrans: TSQLTransaction;
+  TTrans: TTabTransaction;
 begin
   ActiveTab := PageControl1.ActivePage;
   if not Assigned(ActiveTab) then Exit;
@@ -1561,8 +1185,8 @@ begin
     Exit;
   end;
 
-  TTrans := ActiveTab.FindComponent('TabTransac') as TSQLTransaction;
-  if Assigned(TTrans) and TTrans.Active then
+  TTrans := ActiveTab.FindComponent('TabTransac') as TTabTransaction;
+  if Assigned(TTrans) and TTrans.HasPendingWork then
   begin
     if MessageDlg('ExSQL',
       'Há alterações não confirmadas nesta aba. Deseja descartá-las e fechar mesmo assim?',
@@ -1635,8 +1259,9 @@ var
   ActiveEditor: TSynEdit;
 begin
   ActiveEditor := GetActiveSynEdit;
-  if Assigned(ActiveEditor) then
-    ActiveEditor.PasteFromClipboard;
+  if not Assigned(ActiveEditor) then Exit;
+  (PageControl1.ActivePage.FindComponent('TabSelector') as TSQLBlockSelector).DiscardAutoSelection;
+  ActiveEditor.PasteFromClipboard;
 end;
 
 procedure TfrmMain.actCutExecute(Sender: TObject);
@@ -1767,12 +1392,9 @@ end;
 
 procedure TfrmMain.TimerExecTimer(Sender: TObject);
 var
-  Frequency, CurrentCount, ElapsedNs, TotalSeconds: Int64;
+  TotalSeconds: Int64;
 begin
-  QueryPerformanceFrequency(Frequency);
-  QueryPerformanceCounter(CurrentCount);
-  ElapsedNs := ((CurrentCount - FExecStartCount) * 1000000000) div Frequency;
-  TotalSeconds := ElapsedNs div 1000000000;
+  TotalSeconds := (MonotonicNs - FExecStartNs) div 1000000000;
 
   StatusBar1.Panels[0].Text := Format('Executando... %.2d:%.2d:%.2d',
     [TotalSeconds div 3600, (TotalSeconds div 60) mod 60, TotalSeconds mod 60]);
@@ -1787,7 +1409,7 @@ begin
     'Não há uma forma segura e genérica de interromper uma consulta em andamento em ' +
     'todos os bancos suportados por este app, então o cancelamento força o fechamento ' +
     'da conexão desta aba. Isso normalmente interrompe a consulta, mas a conexão precisará ' +
-    'ser reaberta depois.',
+    'ser reaberta depois e as alterações não confirmadas serão perdidas.',
     mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then
     Exit;
 
@@ -1816,9 +1438,11 @@ procedure TfrmMain.DBGrid1TitleClick(Column: TColumn);
 var
   Grid: TDBGrid;
   Qry: TSQLQuery;
-  ClickedFieldName: String;
-  CurrentField, CurrentDirection, NewDirection, OriginSQL: String;
+  ClickedFieldName, NewDirection, OriginalSQL: String;
+  ColumnNumber: Integer;
 begin
+  if Assigned(FExecThread) then Exit;
+
   { Cada aba tem sua própria grid/query dinâmicas (CreateTabEdit); resolve-se
     a query correta a partir do próprio Column clicado (Column.Grid/Field),
     em vez de depender de qual aba está ativa no momento. }
@@ -1830,8 +1454,7 @@ begin
 
   { Qry.Active só é True depois de um SELECT bem-sucedido (Open); um DML via
     ExecSQL nunca deixa a query Active, então isso já garante que só se pode
-    ordenar o resultado de uma consulta real, sem depender do DoOpen global
-    (que reflete apenas a última execução em qualquer aba, não desta). }
+    ordenar o resultado de uma consulta real. }
   if not Qry.Active or Qry.IsEmpty then Exit;
 
   { Capturado antes de qualquer Close: os TField auto-criados de Qry (e por
@@ -1840,42 +1463,135 @@ begin
     diferente com FieldName vazio — gerando "ORDER BY  ASC" (sem coluna). }
   ClickedFieldName := Column.Field.FieldName;
 
-  OriginSQL := RemoveOrderBy(Qry.SQL.Text);
+  { A posição da coluna funciona também para nomes repetidos ou com espaços. }
+  ColumnNumber := Column.Field.Index + 1;
+  OriginalSQL := Qry.SQL.Text;
+  if not IsSelectSQL(OriginalSQL) then Exit;
 
-  { A direção de ordenação é lida do próprio SQL atual (não de um estado
-    global), para que alternar ASC/DESC em uma aba não seja afetado pelo
-    último clique em outra aba. }
-  if GetCurrentOrderBy(Qry.SQL.Text, CurrentField, CurrentDirection) and
-     (CompareText(CurrentField, ClickedFieldName) = 0) then
-    NewDirection := StrUtils.IfThen(CurrentDirection = 'ASC', 'DESC', 'ASC')
+  { A direção é lida do próprio SQL atual (não de um estado global), para que
+    uma aba não seja afetada pelo último clique em outra. }
+  if GetSortDirection(OriginalSQL, ColumnNumber, ClickedFieldName) = 'ASC' then
+    NewDirection := 'DESC'
   else
     NewDirection := 'ASC';
 
   Qry.Close;
-  Qry.SQL.Text := OriginSQL;
-  Qry.SQL.Add('ORDER BY ' + ClickedFieldName + ' ' + NewDirection);
-  Qry.Open;
+  try
+    Qry.SQL.Text := BuildSortedSQL(OriginalSQL, ColumnNumber, NewDirection);
+    Qry.Open;
+  except
+    on E: Exception do
+    begin
+      Panel3.Visible := True;
+      Memo1.Lines.Add(GetDateTime + ': Não foi possível ordenar: ' + E.Message);
+      Qry.Close;
+      Qry.SQL.Text := OriginalSQL;
+      Qry.Open;
+      Exit;
+    end;
+  end;
 
+  if Grid.Owner is TTabSheet then
+    SetColumnTitlesWithTypes(TTabSheet(Grid.Owner), Qry);
   TitleOrderUpdate(Grid, ClickedFieldName, NewDirection);
 end;
 
-procedure TfrmMain.FormClose(Sender: TObject; var CloseAction: TCloseAction);
+procedure TfrmMain.LoadConnections;
+var
+  Infos: TObjectList;
+  i: Integer;
+begin
+  ClearConnections;
+  try
+    Infos := LoadConnectionInfos;
+    try
+      for i := 0 to Infos.Count - 1 do
+        tvwConnection.Items.Add(nil, TConnectionInfo(Infos[i]).aName).Data := Infos[i];
+    finally
+      Infos.Free;
+    end;
+  except
+    on E: Exception do
+      MessageDlg('ExSQL',
+        'Ocorreu um erro ao tentar obter as conexões configuradas. "'+E.Message+'"',
+        mtError, [mbOk], 0, mbOK);
+  end;
+end;
+
+procedure TfrmMain.ClearConnections;
+var
+  i: Integer;
+begin
+  { Libera o TConnectionInfo (Data) de cada nó; os nós são destruídos de uma
+    vez por Items.Clear. }
+  for i := 0 to tvwConnection.Items.Count - 1 do
+    TObject(tvwConnection.Items[i].Data).Free;
+  tvwConnection.Items.Clear;
+end;
+
+function TfrmMain.PendingTabs(const aConnName: String): String;
+var
+  i: Integer;
+  Trans: TTabTransaction;
+begin
+  Result := '';
+  for i := 0 to PageControl1.PageCount - 1 do
+  begin
+    if (aConnName <> '') and (PageControl1.Pages[i].Hint <> aConnName) then Continue;
+    Trans := PageControl1.Pages[i].FindComponent('TabTransac') as TTabTransaction;
+    if Assigned(Trans) and Trans.HasPendingWork then
+      Result := Result + LineEnding + '- ' + PageControl1.Pages[i].Caption;
+  end;
+end;
+
+function TfrmMain.CanDropConnection(const aConnName: String): Boolean;
+var
+  Pending: String;
+begin
+  if Assigned(FExecThread) and (FExecConnName = aConnName) then
+  begin
+    MessageDlg('ExSQL',
+      'Há uma consulta em execução nesta conexão. Cancele-a antes de continuar.',
+      mtWarning, [mbOk], 0, mbOk);
+    Exit(False);
+  end;
+
+  Pending := PendingTabs(aConnName);
+  Result := (Pending = '') or (MessageDlg('ExSQL',
+    'Há alterações não confirmadas em:' + Pending + LineEnding + LineEnding +
+    'Deseja descartá-las e continuar?',
+    mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes);
+end;
+
+procedure TfrmMain.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+var
+  Pending: String;
 begin
   if Assigned(FExecThread) then
   begin
     MessageDlg('ExSQL',
       'Há uma consulta em execução. Cancele-a antes de fechar o ExSQL.',
       mtWarning, [mbOk], 0, mbOk);
-    CloseAction := caNone;
+    CanClose := False;
     Exit;
   end;
 
+  Pending := PendingTabs('');
+  if Pending <> '' then
+    CanClose := MessageDlg('ExSQL',
+      'Há alterações não confirmadas em:' + Pending + LineEnding + LineEnding +
+      'Deseja descartá-las e fechar mesmo assim?',
+      mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
+
+procedure TfrmMain.FormClose(Sender: TObject; var CloseAction: TCloseAction);
+begin
   SaveWindowLayout;
-  ClearConnections;
 end;
 
 procedure TfrmMain.FormCreate(Sender: TObject);
 begin
+  Caption := 'ExSQL ' + {$IFDEF CPU64}'x64'{$ELSE}'x86'{$ENDIF};
   GlobalConnManager := TConnectionManager.Create;
   LoadWindowLayout;
 
@@ -1902,7 +1618,7 @@ procedure TfrmMain.SaveWindowLayout;
 var
   Ini: TIniFile;
 begin
-  Ini := TIniFile.Create(GetCurrentDir + 'data\layout.ini');
+  Ini := TIniFile.Create(LayoutFile);
   try
     Ini.WriteBool('MainWindow', 'Maximized', WindowState = wsMaximized);
 
@@ -1933,10 +1649,14 @@ end;
 procedure TfrmMain.LoadWindowLayout;
 var
   Ini: TIniFile;
+  FileName: String;
 begin
-  if not FileExists(GetCurrentDir + 'data\layout.ini') then Exit;
+  FileName := LayoutFile;
+  if not FileExists(FileName) then
+    FileName := LegacyLayoutFile;
+  if not FileExists(FileName) then Exit;
 
-  Ini := TIniFile.Create(GetCurrentDir + 'data\layout.ini');
+  Ini := TIniFile.Create(FileName);
   try
     { Position=poScreenCenter (definido no .lfm) recentraliza a janela ao
       exibi-la, ignorando Left/Top atribuídos aqui, a menos que seja trocado
@@ -1957,6 +1677,7 @@ end;
 
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
+  ClearConnections;
   GlobalConnManager.Free;
   FBaseCompletionWords.Free;
 end;

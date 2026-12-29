@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, SQLDB, SQLDBLib, DB, MSSQLConn, PQConnection, OracleConnection, ODBCConn, SQLite3Conn, IBConnection,
-  mysql80conn, Contnrs, Dialogs, Generics.Collections;
+  mysql80conn, Contnrs, Generics.Collections;
 
 type
 
@@ -61,7 +61,7 @@ var
 implementation
 
 uses
-  utils;
+  ucredentials;
 
 function GenerateUniqueKey(aName: String): String;
 var
@@ -94,7 +94,7 @@ end;
 function TConnectionManager.GetOrCreateConnection(Info: TConnectionInfo
   ): TCustomConnection;
 var
-  Key: String;
+  Key, Password: String;
   ExistingConn: TObject;
 begin
   if not Assigned(FConnections) then
@@ -114,6 +114,9 @@ begin
     else
       raise Exception.Create('Objeto de conexão inválido encontrado');
   end;
+
+  { Lida antes de criar o objeto: se a senha não puder ser lida, nada fica pela metade. }
+  Password := UnprotectSecret(Info.aPassword);
 
   case Info.aCodType of
     Ord(dbMSSQL):
@@ -144,7 +147,7 @@ begin
       TMSSQLConnection(Result).HostName := Info.aHost;
     TMSSQLConnection(Result).DatabaseName := Info.aDatabase;
     TMSSQLConnection(Result).UserName := Info.aUser;
-    TMSSQLConnection(Result).Password := DecryptPassword(Info.aPassword);
+    TMSSQLConnection(Result).Password := Password;
     if Info.aCharset <> '' then
       TMSSQLConnection(Result).CharSet := Info.aCharset;
   end
@@ -153,7 +156,7 @@ begin
     TIBConnection(Result).HostName := Info.aHost;
     TIBConnection(Result).DatabaseName := Info.aDatabase;
     TIBConnection(Result).UserName := Info.aUser;
-    TIBConnection(Result).Password := DecryptPassword(Info.aPassword);
+    TIBConnection(Result).Password := Password;
     TIBConnection(Result).Port := Info.aPort;
     if Info.aCharset <> '' then
       TIBConnection(Result).CharSet := Info.aCharset;
@@ -165,7 +168,7 @@ begin
     TPQConnection(Result).HostName := Info.aHost;
     TPQConnection(Result).DatabaseName := Info.aDatabase;
     TPQConnection(Result).UserName := Info.aUser;
-    TPQConnection(Result).Password := DecryptPassword(Info.aPassword);
+    TPQConnection(Result).Password := Password;
     if Info.aCharset <> '' then
       TPQConnection(Result).CharSet := Info.aCharset;
     if Info.aPort > 0 then
@@ -176,7 +179,7 @@ begin
     TMySQL80Connection(Result).HostName := Info.aHost;
     TMySQL80Connection(Result).DatabaseName := Info.aDatabase;
     TMySQL80Connection(Result).UserName := Info.aUser;
-    TMySQL80Connection(Result).Password := DecryptPassword(Info.aPassword);
+    TMySQL80Connection(Result).Password := Password;
     if Info.aCharset <> '' then
       TMySQL80Connection(Result).CharSet := Info.aCharset;
     if Info.aPort > 0 then
@@ -192,7 +195,7 @@ begin
       TOracleConnection(Result).HostName := Info.aHost;
     TOracleConnection(Result).DatabaseName := Info.aDatabase;
     TOracleConnection(Result).UserName := Info.aUser;
-    TOracleConnection(Result).Password := DecryptPassword(Info.aPassword);
+    TOracleConnection(Result).Password := Password;
   end
   else if Result is TODBCConnection then
   begin
@@ -200,7 +203,7 @@ begin
       no sistema (ODBC Data Source Administrator). }
     TODBCConnection(Result).DatabaseName := Info.aDatabase;
     TODBCConnection(Result).UserName := Info.aUser;
-    TODBCConnection(Result).Password := DecryptPassword(Info.aPassword);
+    TODBCConnection(Result).Password := Password;
   end
   else if Result is TSQLite3Connection then
   begin

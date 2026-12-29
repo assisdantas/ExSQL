@@ -10,6 +10,7 @@ object frmCreateConn: TfrmCreateConn
   ClientWidth = 312
   Position = poMainFormCenter
   LCLVersion = '4.0.0.4'
+  OnHide = FormHide
   OnShow = FormShow
   object Button1: TButton
     Left = 231

@@ -1,0 +1,226 @@
+unit uinternaldb;
+
+{$mode ObjFPC}{$H+}
+
+{ Banco interno do ExSQL (conexões e histórico) e suas migrações. A versão do
+  esquema fica em PRAGMA user_version. }
+
+interface
+
+uses
+  SysUtils, SQLDB, SQLDBLib, SQLite3Conn;
+
+type
+  EInternalDatabase = class(Exception);
+
+const
+  SCHEMA_VERSION = 1;
+
+var
+  MainConn: TSQLite3Connection;
+  MainTrans: TSQLTransaction;
+
+procedure LoadSQLiteLibrary(const aFileName: String);
+{ Cria aTarget quando ele não existe, aproveitando os dados de aLegacy se houver.
+  O arquivo só recebe o nome definitivo depois de pronto; aLegacy não é alterado. }
+procedure PrepareInternalDatabase(const aTarget, aLegacy: String);
+{ Abre o banco em MainConn/MainTrans e aplica as migrações pendentes. }
+procedure OpenInternalDatabase(const aFileName: String);
+procedure CloseInternalDatabase;
+
+implementation
+
+uses
+  Classes, ucredentials, ulegacycipher;
+
+var
+  LibLoader: TSQLDBLibraryLoader;
+
+procedure LoadSQLiteLibrary(const aFileName: String);
+begin
+  if Assigned(LibLoader) then Exit;
+  LibLoader := TSQLDBLibraryLoader.Create(nil);
+  try
+    LibLoader.ConnectionType := 'sqlite3';
+    LibLoader.LibraryName := aFileName;
+    LibLoader.Enabled := True;
+    LibLoader.LoadLibrary;
+  except
+    on E: Exception do
+    begin
+      FreeAndNil(LibLoader);
+      raise EInternalDatabase.Create('Não foi possível carregar a biblioteca do SQLite "' + aFileName + '": ' + E.Message);
+    end;
+  end;
+end;
+
+function ReadSchemaVersion(aConn: TSQLite3Connection; aTrans: TSQLTransaction): Integer;
+var
+  Query: TSQLQuery;
+begin
+  Query := TSQLQuery.Create(nil);
+  try
+    Query.DataBase := aConn;
+    Query.Transaction := aTrans;
+    Query.SQL.Text := 'PRAGMA user_version';
+    Query.Open;
+    Result := Query.Fields[0].AsInteger;
+  finally
+    Query.Free;
+  end;
+end;
+
+procedure ReprotectPasswords(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
+var
+  Source, Update: TSQLQuery;
+begin
+  Source := TSQLQuery.Create(nil);
+  Update := TSQLQuery.Create(nil);
+  try
+    Source.DataBase := aConn;
+    Source.Transaction := aTrans;
+    Update.DataBase := aConn;
+    Update.Transaction := aTrans;
+    Source.PacketRecords := -1;
+    Source.SQL.Text := 'SELECT CODCONN, PASSWORD FROM CONNECTION WHERE PASSWORD IS NOT NULL AND PASSWORD <> ''''';
+    Update.SQL.Text := 'UPDATE CONNECTION SET PASSWORD = :PASSWORD WHERE CODCONN = :CODCONN';
+    Source.Open;
+    while not Source.EOF do
+    begin
+      if not IsProtectedSecret(Source.FieldByName('PASSWORD').AsString) then
+      begin
+        Update.ParamByName('PASSWORD').AsString :=
+          ProtectSecret(DecryptLegacyPassword(Source.FieldByName('PASSWORD').AsString));
+        Update.ParamByName('CODCONN').AsInteger := Source.FieldByName('CODCONN').AsInteger;
+        Update.ExecSQL;
+      end;
+      Source.Next;
+    end;
+  finally
+    Update.Free;
+    Source.Free;
+  end;
+end;
+
+procedure MigrateToVersion1(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
+const
+  TypeNames: array[1..8] of String =
+    ('MSSQL', 'Firebird', 'PostgreSQL', 'MySQL', 'MariaDB', 'SQLite3', 'Oracle', 'ODBC');
+var
+  i: Integer;
+begin
+  aConn.ExecuteDirect('CREATE TABLE IF NOT EXISTS type (codtype INTEGER PRIMARY KEY UNIQUE NOT NULL, name TEXT (40))', aTrans);
+  aConn.ExecuteDirect('CREATE TABLE IF NOT EXISTS connection (codconn INTEGER PRIMARY KEY NOT NULL UNIQUE, ' +
+    'name TEXT (60), host TEXT (40), port INTEGER, library TEXT, charset TEXT, user TEXT (30), ' +
+    'password TEXT (100), codtype INTEGER REFERENCES type (codtype), database TEXT)', aTrans);
+  aConn.ExecuteDirect('CREATE TABLE IF NOT EXISTS HISTORY (CODHIST INTEGER PRIMARY KEY AUTOINCREMENT, ' +
+    'CONNNAME TEXT, SQLTEXT TEXT, EXECDATE TEXT)', aTrans);
+  for i := Low(TypeNames) to High(TypeNames) do
+    aConn.ExecuteDirect(Format('INSERT OR IGNORE INTO type (codtype, name) VALUES (%d, ''%s'')', [i, TypeNames[i]]), aTrans);
+  ReprotectPasswords(aConn, aTrans);
+end;
+
+procedure UpgradeSchema(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
+var
+  Version: Integer;
+begin
+  Version := ReadSchemaVersion(aConn, aTrans);
+  if Version > SCHEMA_VERSION then
+    raise EInternalDatabase.Create('O banco interno foi criado por uma versão mais nova do ExSQL.');
+
+  { As alterações e o novo número de versão são confirmados juntos. }
+  try
+    if Version < 1 then
+      MigrateToVersion1(aConn, aTrans);
+    if Version < SCHEMA_VERSION then
+      aConn.ExecuteDirect('PRAGMA user_version = ' + IntToStr(SCHEMA_VERSION), aTrans);
+    if aTrans.Active then aTrans.Commit;
+  except
+    if aTrans.Active then aTrans.Rollback;
+    raise;
+  end;
+end;
+
+procedure OpenFile(const aFileName: String; out aConn: TSQLite3Connection; out aTrans: TSQLTransaction);
+begin
+  aConn := TSQLite3Connection.Create(nil);
+  aTrans := TSQLTransaction.Create(nil);
+  try
+    aConn.CharSet := 'UTF8';
+    aConn.DatabaseName := aFileName;
+    aConn.Transaction := aTrans;
+    aConn.Open;
+    UpgradeSchema(aConn, aTrans);
+  except
+    FreeAndNil(aTrans);
+    FreeAndNil(aConn);
+    raise;
+  end;
+end;
+
+procedure CopyDatabase(const aSource, aTarget: String);
+var
+  Source, Target: TFileStream;
+begin
+  Source := TFileStream.Create(aSource, fmOpenRead or fmShareDenyWrite);
+  try
+    Target := TFileStream.Create(aTarget, fmCreate);
+    try
+      Target.CopyFrom(Source, 0);
+    finally
+      Target.Free;
+    end;
+  finally
+    Source.Free;
+  end;
+end;
+
+procedure PrepareInternalDatabase(const aTarget, aLegacy: String);
+var
+  TempFile: String;
+  Conn: TSQLite3Connection;
+  Trans: TSQLTransaction;
+begin
+  if FileExists(aTarget) then Exit;
+
+  TempFile := aTarget + '.tmp';
+  SysUtils.DeleteFile(TempFile);
+  try
+    if FileExists(aLegacy) then
+      CopyDatabase(aLegacy, TempFile);
+    OpenFile(TempFile, Conn, Trans);
+    try
+      { Remove das páginas livres as senhas no formato antigo. }
+      if Trans.Active then Trans.Commit;
+      Conn.ExecuteDirect('END');
+      Conn.ExecuteDirect('VACUUM');
+      Conn.ExecuteDirect('BEGIN');
+    finally
+      Trans.Free;
+      Conn.Free;
+    end;
+    if not RenameFile(TempFile, aTarget) then
+      raise EInternalDatabase.Create('Não foi possível gravar "' + aTarget + '".');
+  except
+    SysUtils.DeleteFile(TempFile);
+    raise;
+  end;
+end;
+
+procedure OpenInternalDatabase(const aFileName: String);
+begin
+  CloseInternalDatabase;
+  OpenFile(aFileName, MainConn, MainTrans);
+end;
+
+procedure CloseInternalDatabase;
+begin
+  FreeAndNil(MainTrans);
+  FreeAndNil(MainConn);
+end;
+
+finalization
+  CloseInternalDatabase;
+  FreeAndNil(LibLoader);
+
+end.

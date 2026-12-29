@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, StrUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls,
-  StdCtrls, Buttons, SQLDB, uconnfactory;
+  StdCtrls, Buttons, uconnfactory;
 
 type
 
@@ -35,11 +35,12 @@ type
     procedure btnOpenLibraryClick(Sender: TObject);
     procedure btnOpenDatabaseClick(Sender: TObject);
     procedure cbbTypeChange(Sender: TObject);
+    procedure FormHide(Sender: TObject);
     procedure FormShow(Sender: TObject);
   private
     procedure OpenFile(EditBox: TLabeledEdit);
-    procedure InsertNewConn;
-    procedure UpdateConn;
+    procedure SaveConn;
+    procedure ClearAllFields;
     procedure FormClearFields(Container: TGroupBox);
     function HasEmptyField(Container: TGroupBox): Boolean;
   public
@@ -55,7 +56,7 @@ implementation
 {$R *.lfm}
 
 uses
-  utils;
+  uconnstore, ucredentials, umain;
 
 { TfrmCreateConn }
 
@@ -88,10 +89,7 @@ begin
       Exit;
     end;
   end;
-  if Editing then
-    UpdateConn
-  else
-    InsertNewConn;
+  SaveConn;
 end;
 
 procedure TfrmCreateConn.btnOpenDatabaseClick(Sender: TObject);
@@ -104,7 +102,10 @@ begin
   if Editing then
     cbbType.Enabled := False
   else
+  begin
     cbbType.Enabled := True;
+    ClearAllFields;
+  end;
 
   cbbTypeChange(cbbType);
 end;
@@ -135,185 +136,73 @@ begin
     EditBox.Text := OpenDialog1.FileName;
 end;
 
-procedure TfrmCreateConn.InsertNewConn;
-var
-  i: Integer;
-  Query: TSQLQuery;
+procedure TfrmCreateConn.FormHide(Sender: TObject);
 begin
-  Query := TSQLQuery.Create(nil);
-  Query.DataBase := MainConn;
-  Query.Transaction := MainTrans;
-
-  try
-    try
-      with Query do
-      begin
-        Close;
-        SQL.Clear;
-        SQL.Add('INSERT INTO CONNECTION');
-        SQL.Add('(');
-        SQL.Add('NAME, ');
-        SQL.Add('DATABASE, ');
-        if (Trim(edtHost.Text) <> '') then SQL.Add('HOST, ');
-        if (Trim(edtPort.Text) <> '') then SQL.Add('PORT, ');
-        SQL.Add('LIBRARY, ');
-        if (Trim(edtCharset.Text) <> '') then SQL.Add('CHARSET, ');
-        if (Trim(edtUser.Text) <> '') then SQL.Add('USER, ');
-        if (Trim(edtPassword.Text) <> '') then SQL.Add('PASSWORD, ');
-        SQL.Add('CODTYPE ');
-        SQL.Add(')');
-        SQL.Add('VALUES');
-        SQL.Add('(');
-        SQL.Add(':NAME, ');
-        SQL.Add(':DATABASE, ');
-        if (Trim(edtHost.Text) <> '') then SQL.Add(':HOST, ');
-        if (Trim(edtPort.Text) <> '') then SQL.Add(':PORT, ');
-        SQL.Add(':LIBRARY, ');
-        if (Trim(edtCharset.Text) <> '') then SQL.Add(':CHARSET, ');
-        if (Trim(edtUser.Text) <> '') then SQL.Add(':USER, ');
-        if (Trim(edtPassword.Text) <> '') then SQL.Add(':PASSWORD, ');
-        SQL.Add(':CODTYPE ');
-        SQL.Add(')');
-
-        ParamByName('NAME').AsString := edtName.Text;
-        ParamByName('DATABASE').AsString := edtDatabase.Text;
-        if (Trim(edtHost.Text) <> '') then ParamByName('HOST').AsString := edtHost.Text;
-        if (Trim(edtPort.Text) <> '') then ParamByName('PORT').AsInteger := StrToInt(edtPort.Text);
-        ParamByName('LIBRARY').AsString := edtLibrary.Text;
-        if (Trim(edtCharset.Text) <> '') then ParamByName('CHARSET').AsString := edtCharset.Text;
-        if (Trim(edtUser.Text) <> '') then ParamByName('USER').AsString := edtUser.Text;
-        if (Trim(edtPassword.Text) <> '') then ParamByName('PASSWORD').AsString := EncryptPassword(edtPassword.Text);
-        ParamByName('CODTYPE').AsInteger := PtrInt(cbbType.Items.Objects[cbbType.ItemIndex]);
-
-        if MainTrans.Active then MainTrans.EndTransaction;
-        MainTrans.StartTransaction;
-
-        ExecSQL;
-        MainTrans.Commit;
-
-        LoadConnections;
-
-        MessageDlg('ExSQL',
-          'A conexão foi criada.',
-          mtInformation, [mbOk], 0, mbOk);
-
-        for i := 0 to frmCreateConn.ControlCount - 1 do
-        begin
-          if frmCreateConn.Controls[i] is TGroupBox then
-          begin
-            FormClearFields(TGroupBox(frmCreateConn.Controls[i]));
-          end;
-        end;
-
-        Close;
-      end;
-    except
-      on E: Exception do
-      begin
-        MainTrans.Rollback;
-        MessageDlg('ExSQL',
-          'Ocorreu um erro ao criar a nova conexão "'+E.Message+'".',
-          mtError, [mbOk], 0, mbOk);
-      end;
-    end;
-  finally
-    FreeAndNil(Query);
-  end;
+  { A senha digitada não deve permanecer na tela depois de fechada. }
+  edtPassword.Clear;
 end;
 
-procedure TfrmCreateConn.UpdateConn;
+procedure TfrmCreateConn.SaveConn;
 var
-  Query: TSQLQuery;
+  Info: TConnectionInfo;
 begin
-  Query := TSQLQuery.Create(nil);
-  Query.DataBase := MainConn;
-  Query.Transaction := MainTrans;
-
+  Info := TConnectionInfo.Create;
   try
     try
-      with Query do
-      begin
-        Close;
-        SQL.Clear;
-        SQL.Add('UPDATE CONNECTION SET');
-        SQL.Add('NAME = :NAME,');
-        SQL.Add('DATABASE = :DATABASE,');
-        SQL.Add('HOST = :HOST,');
-        SQL.Add('PORT = :PORT,');
-        SQL.Add('LIBRARY = :LIBRARY,');
-        SQL.Add('CHARSET = :CHARSET,');
-        SQL.Add('USER = :USER');
-        if (Trim(edtPassword.Text) <> '') then SQL.Add(', PASSWORD = :PASSWORD');
-        SQL.Add('WHERE CODCONN = :CODCONN');
+      Info.aCodConn := EditingCodConn;
+      Info.aCodType := PtrInt(cbbType.Items.Objects[cbbType.ItemIndex]);
+      Info.aName := edtName.Text;
+      Info.aDatabase := edtDatabase.Text;
+      Info.aHost := edtHost.Text;
+      if Trim(edtPort.Text) <> '' then
+        Info.aPort := StrToInt(edtPort.Text);
+      Info.aLibrary := edtLibrary.Text;
+      Info.aCharset := edtCharset.Text;
+      Info.aUser := edtUser.Text;
+      if Trim(edtPassword.Text) <> '' then
+        Info.aPassword := ProtectSecret(edtPassword.Text);
 
-        ParamByName('NAME').AsString := edtName.Text;
-        ParamByName('DATABASE').AsString := edtDatabase.Text;
-        if (Trim(edtHost.Text) <> '') then
-          ParamByName('HOST').AsString := edtHost.Text
-        else
-          ParamByName('HOST').Clear;
-        if (Trim(edtPort.Text) <> '') then
-          ParamByName('PORT').AsInteger := StrToInt(edtPort.Text)
-        else
-          ParamByName('PORT').Clear;
-        ParamByName('LIBRARY').AsString := edtLibrary.Text;
-        if (Trim(edtCharset.Text) <> '') then
-          ParamByName('CHARSET').AsString := edtCharset.Text
-        else
-          ParamByName('CHARSET').Clear;
-        if (Trim(edtUser.Text) <> '') then
-          ParamByName('USER').AsString := edtUser.Text
-        else
-          ParamByName('USER').Clear;
-        if (Trim(edtPassword.Text) <> '') then
-          ParamByName('PASSWORD').AsString := EncryptPassword(edtPassword.Text);
-        ParamByName('CODCONN').AsInteger := EditingCodConn;
-
-        if MainTrans.Active then MainTrans.EndTransaction;
-        MainTrans.StartTransaction;
-
-        ExecSQL;
-        MainTrans.Commit;
-
-        LoadConnections;
-
-        MessageDlg('ExSQL',
-          'A conexão foi atualizada.',
-          mtInformation, [mbOk], 0, mbOk);
-
-        Close;
-      end;
+      if Editing then
+        UpdateConnection(Info)
+      else
+        InsertConnection(Info);
     except
       on E: Exception do
       begin
-        MainTrans.Rollback;
         MessageDlg('ExSQL',
-          'Ocorreu um erro ao atualizar a conexão "'+E.Message+'".',
+          'Ocorreu um erro ao salvar a conexão "'+E.Message+'".',
           mtError, [mbOk], 0, mbOk);
+        Exit;
       end;
     end;
   finally
-    FreeAndNil(Query);
+    Info.Free;
   end;
+
+  frmMain.LoadConnections;
+  MessageDlg('ExSQL',
+    StrUtils.IfThen(Editing, 'A conexão foi atualizada.', 'A conexão foi criada.'),
+    mtInformation, [mbOk], 0, mbOk);
+  Close;
+end;
+
+procedure TfrmCreateConn.ClearAllFields;
+var
+  i: Integer;
+begin
+  cbbType.ItemIndex := -1;
+  for i := 0 to ControlCount - 1 do
+    if Controls[i] is TGroupBox then
+      FormClearFields(TGroupBox(Controls[i]));
 end;
 
 procedure TfrmCreateConn.FormClearFields(Container: TGroupBox);
 var
   i: Integer;
-  TextBox: TControl;
 begin
   for i := 0 to Container.ControlCount - 1 do
-  begin
     if Container.Controls[i] is TLabeledEdit then
-    begin
-      TextBox := Container.Controls[i];
-
-      if (Trim(TLabeledEdit(TextBox).Text) = '') then
-      begin
-        TLabeledEdit(TextBox).Clear;
-      end;
-    end;
-  end;
+      TLabeledEdit(Container.Controls[i]).Clear;
 end;
 
 function TfrmCreateConn.HasEmptyField(Container: TGroupBox): Boolean;

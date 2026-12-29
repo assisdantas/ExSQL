@@ -10,6 +10,7 @@ object frmMain: TfrmMain
   Position = poScreenCenter
   LCLVersion = '4.0.0.4'
   OnClose = FormClose
+  OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnResize = FormResize
@@ -480,13 +481,6 @@ object frmMain: TfrmMain
     SQLDialect = sqlSybase
     Left = 840
     Top = 280
-  end
-  object Timer1: TTimer
-    Enabled = False
-    Interval = 3000
-    OnTimer = Timer1Timer
-    Left = 568
-    Top = 352
   end
   object Timer2: TTimer
     Enabled = False

@@ -10,7 +10,7 @@ uses
   athreads,
   {$ENDIF}
   Interfaces, SysUtils, Dialogs, Classes, PairSplitter, // this includes the LCL widgetset
-  Forms, umain, ucreateconn, utils, usplash, uconnfactory, uabout, uhistory
+  Forms, umain, ucreateconn, utils, usplash, uconnfactory, uabout, uhistory, ulog
   { you can add units after this };
 
 {$R *.res}
@@ -19,6 +19,7 @@ var
   SplashScreen: TfrmSplash;
 
 begin
+  SplashScreen := nil;
   try
     { TPairSplitterSide é usada pelo PairSplitter da tela principal e persistida no .lfm,
       mas só é registrada para streaming em tempo de design (dentro de "procedure Register"
@@ -43,7 +44,7 @@ begin
 
   { Executar funções e procedimentos básicos }
   CreateMainConnection;
-  LoadConnections;
+  frmMain.LoadConnections;
   LoadDatabaseTypes(frmCreateConn.cbbType);
 
   SplashScreen.Refresh;
@@ -53,9 +54,14 @@ begin
   Application.Run;
   except
     on E: Exception do
+    begin
+      LogError('Falha ao iniciar: ' + E.Message);
+      if Assigned(SplashScreen) then
+        SplashScreen.Hide;
       MessageDlg('ExSQL',
         'Ocorreu um erro inesperado ao iniciar a aplicação: "'+E.Message+'".',
         mtError, [mbOk], 0, mbOk);
+    end;
   end;
 end.
 
