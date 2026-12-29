@@ -1,12 +1,50 @@
+# Compilação (Lazarus / Free Pascal)
 lib/
-backup/
 *.exe
-*.architect
-*.architect~
 *.dbg
+*.o
+*.or
+*.ppu
+*.compiled
+*.rsj
+*.rst
+link.res
+link*.res
+ppas.bat
+ppas.sh
+heaptrc*.log
+*.trc
+
+# Backups e sessão da IDE
+backup/
+__history/
+__recovery/
+*.lps
+*.bak
+*.~*
+*~
+
+# Modelagem do banco
+*.architect
+
+# Dados gerados pela aplicação
 data/layout.ini
 logs/
-.CLAUDE/
-CLAUDE/
-CLAUDE.md
-.gitignore
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Sistema operacional e editores
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Configuração local e segredos
+.env
+.env.*
+!.env.example
+
+# Documentos internos
+SPEC.md
