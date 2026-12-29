@@ -61,7 +61,7 @@ object frmMain: TfrmMain
           Align = alClient
           ReadOnly = True
           TabOrder = 0
-          Options = [tvoAutoItemHeight, tvoHideSelection, tvoKeepCollapsedNodes, tvoReadOnly, tvoShowButtons, tvoShowLines, tvoShowRoot, tvoToolTips, tvoThemedDraw]
+          Options = [tvoAutoItemHeight, tvoHideSelection, tvoKeepCollapsedNodes, tvoReadOnly, tvoRightClickSelect, tvoShowButtons, tvoShowLines, tvoShowRoot, tvoToolTips, tvoThemedDraw]
           OnDblClick = tvwConnectionDblClick
           OnExpanding = tvwConnectionExpanding
           OnSelectionChanged = tvwConnectionSelectionChanged
@@ -1066,6 +1066,33 @@ object frmMain: TfrmMain
     Images = ImageList1
     Left = 680
     Top = 352
+    object MenuItem134: TMenuItem
+      Action = actOpenTable
+    end
+    object MenuItem126: TMenuItem
+      Action = actGenerateSelect
+    end
+    object MenuItem141: TMenuItem
+      Action = actGenerateInsert
+    end
+    object MenuItem142: TMenuItem
+      Action = actGenerateUpdate
+    end
+    object MenuItem143: TMenuItem
+      Action = actGenerateDelete
+    end
+    object MenuItem127: TMenuItem
+      Action = actGetDDL
+    end
+    object MenuItem136: TMenuItem
+      Action = actCopyDDL
+    end
+    object MenuItem128: TMenuItem
+      Action = actCopyName
+    end
+    object MenuItem129: TMenuItem
+      Caption = '-'
+    end
     object MenuItem30: TMenuItem
       Action = actConnect
     end
@@ -1223,6 +1250,33 @@ object frmMain: TfrmMain
       object MenuItem116: TMenuItem
         Action = actRefresh
       end
+      object MenuItem130: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem135: TMenuItem
+        Action = actOpenTable
+      end
+      object MenuItem131: TMenuItem
+        Action = actGenerateSelect
+      end
+      object MenuItem138: TMenuItem
+        Action = actGenerateInsert
+      end
+      object MenuItem139: TMenuItem
+        Action = actGenerateUpdate
+      end
+      object MenuItem140: TMenuItem
+        Action = actGenerateDelete
+      end
+      object MenuItem132: TMenuItem
+        Action = actGetDDL
+      end
+      object MenuItem137: TMenuItem
+        Action = actCopyDDL
+      end
+      object MenuItem133: TMenuItem
+        Action = actCopyName
+      end
       object MenuItem117: TMenuItem
         Caption = '-'
       end
@@ -1265,8 +1319,20 @@ object frmMain: TfrmMain
       object MenuItem33: TMenuItem
         Action = actQueryHistory
       end
+      object MenuItem144: TMenuItem
+        Action = actSavedQueries
+      end
+      object MenuItem145: TMenuItem
+        Action = actSaveQuery
+      end
+      object MenuItem146: TMenuItem
+        Action = actSnippets
+      end
+      object MenuItem147: TMenuItem
+        Caption = '-'
+      end
       object MenuItem34: TMenuItem
-        Action = actExportCSV
+        Action = actExport
       end
     end
     object MenuItem3: TMenuItem
@@ -1392,9 +1458,21 @@ object frmMain: TfrmMain
       Caption = '&Histórico...'
       OnExecute = actQueryHistoryExecute
     end
-    object actExportCSV: TAction
-      Caption = '&Exportar CSV...'
-      OnExecute = actExportCSVExecute
+    object actExport: TAction
+      Caption = 'E&xportar resultado...'
+      OnExecute = actExportExecute
+    end
+    object actSavedQueries: TAction
+      Caption = 'Consultas &favoritas...'
+      OnExecute = actSavedQueriesExecute
+    end
+    object actSaveQuery: TAction
+      Caption = 'A&dicionar às favoritas...'
+      OnExecute = actSaveQueryExecute
+    end
+    object actSnippets: TAction
+      Caption = 'S&nippets...'
+      OnExecute = actSnippetsExecute
     end
     object actCancelExecution: TAction
       Caption = 'Cance&lar'
@@ -1462,6 +1540,38 @@ object frmMain: TfrmMain
     object actPreferences: TAction
       Caption = 'Pre&ferências...'
       OnExecute = actPreferencesExecute
+    end
+    object actOpenTable: TAction
+      Caption = 'A&brir tabela'
+      OnExecute = actOpenTableExecute
+    end
+    object actCopyDDL: TAction
+      Caption = 'Copiar &DDL'
+      OnExecute = actCopyDDLExecute
+    end
+    object actGenerateSelect: TAction
+      Caption = '&Gerar SELECT'
+      OnExecute = actGenerateSelectExecute
+    end
+    object actGenerateInsert: TAction
+      Caption = 'Gerar &INSERT'
+      OnExecute = actGenerateInsertExecute
+    end
+    object actGenerateUpdate: TAction
+      Caption = 'Gerar &UPDATE'
+      OnExecute = actGenerateUpdateExecute
+    end
+    object actGenerateDelete: TAction
+      Caption = 'Gerar D&ELETE'
+      OnExecute = actGenerateDeleteExecute
+    end
+    object actGetDDL: TAction
+      Caption = '&Obter DDL'
+      OnExecute = actGetDDLExecute
+    end
+    object actCopyName: TAction
+      Caption = 'Copiar &nome'
+      OnExecute = actCopyNameExecute
     end
   end
   object ImageList2: TImageList

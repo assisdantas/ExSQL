@@ -10,7 +10,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, ComCtrls, ExtCtrls, StdCtrls, PairSplitter, DB, DBGrids, BufDataset,
   SynEdit, SynEditTypes, SynHighlighterSQL, udbtypes, udbsession, uqueryexec, usqltext, utextfile, usettings,
-  ublockselector;
+  ublockselector, uexport, uhistorystore;
 
 type
   TExecScope = (
@@ -63,6 +63,11 @@ type
     FCancelTries: Integer;
     FReloadPage: TResultPage;    // resultado a substituir, ao ordenar ou carregar tudo
     FExecText: String;
+    FLastEntry: THistoryEntry;
+    FExportPage: TResultPage;    // resultado refeito só para exportar
+    FExporting: Boolean;         // exportando linhas já carregadas
+    FExportCanceled: Boolean;
+    FExportPumped: QWord;
     FExecCount: Integer;         // instruções enviadas
     FExecLine: Integer;          // linha do editor onde começa o texto executado
     FStartNs: Int64;
@@ -80,7 +85,11 @@ type
     procedure EditorChange(Sender: TObject);
     procedure ThreadDone(Sender: TObject);
     procedure CancelDone(Sender: TObject);
-    procedure StartThread(const aStatements: TSQLStatements; aMaxRows: Integer);
+    procedure StartThread(const aStatements: TSQLStatements; aMaxRows: Integer; aSink: TRowSink = nil);
+    procedure FinishExport(aThread: TSQLExecThread);
+    procedure SaveExport(aExporter: TFileExporter);
+    function ExportStep: Boolean;
+    procedure NotifyExecuted(aStatus: THistoryStatus; aThread: TSQLExecThread);
     procedure FinishReload(aItem: TExecResult);
     procedure ShowResults(aThread: TSQLExecThread);
     procedure ReportError(aItem: TExecResult);
@@ -101,6 +110,9 @@ type
     procedure ExecuteText(aScope: TExecScope);
     { Repete a consulta de um resultado e o substitui. }
     procedure Reload(aPage: TResultPage; const aSQL: String; aMaxRows: Integer);
+    { Grava as linhas de aPage; com aAll, refaz a consulta e grava todas, sem
+      carregá-las na memória. Passa a ser dono de aExporter. }
+    procedure ExportResult(aPage: TResultPage; aExporter: TFileExporter; aAll: Boolean);
     { Pede ao banco que pare o comando atual. }
     procedure Cancel;
     { Solta a execução em andamento e recomeça com uma sessão nova. }
@@ -119,6 +131,9 @@ type
     procedure SaveToFile(const aFileName: String);
     procedure Recover(const aFileName, aText: String);
     procedure ReplaceSelection(const aText: String);
+    { Substitui os aReplace caracteres antes do cursor e o leva para aCaret,
+      posição em aText. }
+    procedure InsertText(const aText: String; aCaret, aReplace: Integer);
     procedure ReplaceAllText(const aText: String);
     procedure ApplyFont;
     procedure AddMessage(const aText: String);
@@ -145,9 +160,9 @@ type
     property RecoveryId: Integer read FRecoveryId write FRecoveryId;
     property NeedsBackup: Boolean read FNeedsBackup write FNeedsBackup;
     property OnStateChanged: TNotifyEvent read FOnStateChanged write FOnStateChanged;
-    { Execução concluída sem erro; ver LastExecutedText. }
+    { Execução terminada, com ou sem erro; ver LastEntry. }
     property OnExecuted: TNotifyEvent read FOnExecuted write FOnExecuted;
-    property LastExecutedText: String read FExecText;
+    property LastEntry: THistoryEntry read FLastEntry;
   end;
 
 function DialectFor(aType: TDBType): TSQLDialect;
@@ -156,7 +171,7 @@ function FormatElapsed(aNs: Int64): String;
 implementation
 
 uses
-  Math, Grids, RegExpr, umetadata, ulog;
+  Math, Grids, RegExpr, ucatalog, ulog;
 
 function DialectFor(aType: TDBType): TSQLDialect;
 begin
@@ -294,6 +309,15 @@ end;
 
 { TEditorTab }
 
+{ Identifica a aba no histórico, inclusive entre aberturas do ExSQL. }
+function NewSessionName: String;
+var
+  Id: TGUID;
+begin
+  CreateGUID(Id);
+  Result := GUIDToString(Id);
+end;
+
 constructor TEditorTab.CreateTab(aPages: TPageControl; aInfo: TConnectionInfo; aSettings: TSettings);
 var
   Split: TPairSplitter;
@@ -305,6 +329,8 @@ begin
   FSession := TDBSession.Create(FInfo);
   FSession.AutoCommit := FSettings.AutoCommit;
   FErrorLine := -1;
+  FLastEntry := Default(THistoryEntry);
+  FLastEntry.Session := NewSessionName;
   PageControl := aPages;
 
   FMessagesPanel := TPanel.Create(Self);
@@ -415,7 +441,7 @@ end;
 function TEditorTab.GetRunning: Boolean;
 begin
   { Um pedido de cancelamento atrasado atingiria a execução seguinte. }
-  Result := Assigned(FThread) or Assigned(FCancelThread);
+  Result := Assigned(FThread) or Assigned(FCancelThread) or FExporting;
 end;
 
 function TEditorTab.GetElapsedNs: Int64;
@@ -502,12 +528,12 @@ end;
 
 { Execução }
 
-procedure TEditorTab.StartThread(const aStatements: TSQLStatements; aMaxRows: Integer);
+procedure TEditorTab.StartThread(const aStatements: TSQLStatements; aMaxRows: Integer; aSink: TRowSink);
 begin
   FCancelTries := 0;
   FStartNs := MonotonicNs;
   FExecCount := Length(aStatements);
-  FThread := TSQLExecThread.Create(FSession, aStatements, aMaxRows, @ThreadDone);
+  FThread := TSQLExecThread.Create(FSession, aStatements, aMaxRows, @ThreadDone, aSink);
   FThread.Start;
   Changed;
 end;
@@ -540,6 +566,7 @@ begin
     raise Exception.Create('Não há instrução SQL para executar.');
 
   FReloadPage := nil;
+  FLastEntry.Started := FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', Now);
   SetErrorLine(-1);
   FMessages.Clear;
   while FResults.PageCount > 0 do
@@ -561,6 +588,123 @@ begin
   StartThread(Statements, aMaxRows);
 end;
 
+procedure TEditorTab.ExportResult(aPage: TResultPage; aExporter: TFileExporter; aAll: Boolean);
+var
+  Statements: TSQLStatements;
+  Data: TBufDataset;
+  Row: Integer;
+begin
+  if Running then
+  begin
+    aExporter.Free;
+    Exit;
+  end;
+  if aAll then
+  begin
+    SetLength(Statements, 1);
+    Statements[0] := Default(TSQLStatement);
+    Statements[0].Text := aPage.CurrentSQL;
+    Statements[0].Line := 1;
+    FReloadPage := nil;
+    FExportPage := aPage;
+    StartThread(Statements, 0, aExporter);
+    Exit;
+  end;
+
+  { As linhas pertencem à grade, que só pode ser usada na thread principal; a tela
+    é atendida a cada intervalo. }
+  Data := aPage.Data;
+  Row := Data.RecNo;
+  FExporting := True;
+  FExportCanceled := False;
+  FExportPumped := GetTickCount64;
+  FCancelTries := 0;
+  FStartNs := MonotonicNs;
+  Changed;
+  Data.DisableControls;
+  try
+    try
+      Data.First;
+      SendRows(Data, DataColumns(Data), aExporter, @ExportStep);
+      SaveExport(aExporter);
+    except
+      on E: EExecutionCanceled do AddMessage('Exportação cancelada. Nenhum arquivo foi gravado.');
+      on E: Exception do AddMessage('Não foi possível exportar: ' + Trim(E.Message));
+    end;
+  finally
+    aExporter.Free;
+    if not Data.IsEmpty then Data.RecNo := Max(Row, 1);
+    Data.EnableControls;
+    FExporting := False;
+    Changed;
+  end;
+end;
+
+function TEditorTab.ExportStep: Boolean;
+begin
+  if GetTickCount64 - FExportPumped > 100 then
+  begin
+    Application.ProcessMessages;
+    FExportPumped := GetTickCount64;
+  end;
+  Result := FExportCanceled;
+end;
+
+procedure TEditorTab.SaveExport(aExporter: TFileExporter);
+begin
+  aExporter.Save;
+  AddMessage(Format('%d linha(s) exportada(s) para "%s". Tempo: %s',
+    [aExporter.Count, aExporter.FileName, FormatElapsed(GetElapsedNs)]));
+  if aExporter.Warning <> '' then AddMessage('Atenção: ' + aExporter.Warning);
+end;
+
+procedure TEditorTab.FinishExport(aThread: TSQLExecThread);
+var
+  Error: String;
+begin
+  Error := aThread.ErrorMessage;
+  if (Error = '') and (aThread.Results.Count > 0) then
+    Error := TExecResult(aThread.Results.Last).ErrorMessage;
+  if aThread.Canceled then
+    AddMessage('Exportação cancelada. Nenhum arquivo foi gravado.')
+  else if Error <> '' then
+    AddMessage('Não foi possível exportar: ' + Trim(Error))
+  else
+    try
+      SaveExport(aThread.Sink as TFileExporter);
+    except
+      on E: Exception do AddMessage('Não foi possível exportar: ' + Trim(E.Message));
+    end;
+end;
+
+{ Avisa o término de uma execução pedida no editor. aThread é nil ao abandonar. }
+procedure TEditorTab.NotifyExecuted(aStatus: THistoryStatus; aThread: TSQLExecThread);
+var
+  Item: TExecResult;
+begin
+  FLastEntry.ConnCode := FInfo.aCodConn;
+  FLastEntry.ConnName := FInfo.aName;
+  FLastEntry.DBType := FInfo.DBType;
+  FLastEntry.SQL := FExecText;
+  FLastEntry.Status := aStatus;
+  FLastEntry.DurationMs := GetElapsedNs div 1000000;
+  FLastEntry.Rows := -1;
+  FLastEntry.ErrorText := '';
+  if Assigned(aThread) then
+  begin
+    FLastEntry.DurationMs := aThread.ElapsedNs div 1000000;
+    FLastEntry.ErrorText := Trim(aThread.ErrorMessage);
+    if aThread.Results.Count > 0 then
+    begin
+      Item := TExecResult(aThread.Results.Last);
+      if Item.ErrorMessage <> '' then FLastEntry.ErrorText := Trim(Item.ErrorMessage);
+      { Em um script, a soma misturaria linhas lidas e alteradas. }
+      if FExecCount = 1 then FLastEntry.Rows := Item.RowsAffected;
+    end;
+  end;
+  if Assigned(FOnExecuted) then FOnExecuted(Self);
+end;
+
 procedure TEditorTab.ThreadDone(Sender: TObject);
 var
   Thread: TSQLExecThread;
@@ -569,7 +713,9 @@ begin
   Thread := TSQLExecThread(Sender);
   FThread := nil;
   Failed := Thread.ErrorMessage <> '';
-  if Failed then
+  if Assigned(FExportPage) then
+    FinishExport(Thread)
+  else if Failed then
     AddMessage('Não foi possível conectar: ' + Trim(Thread.ErrorMessage))
   else if Assigned(FReloadPage) then
   begin
@@ -584,9 +730,15 @@ begin
 
   if FSession.Transaction.HasPendingWork then
     AddMessage('Transação aberta. Use Commit para aplicar ou Rollback para desfazer.');
-  if not Failed and not Assigned(FReloadPage) and Assigned(FOnExecuted) then
-    FOnExecuted(Self);
+  if not Assigned(FReloadPage) and not Assigned(FExportPage) then
+    if not Failed then
+      NotifyExecuted(hsSuccess, Thread)
+    else if Thread.Canceled then
+      NotifyExecuted(hsCanceled, Thread)
+    else
+      NotifyExecuted(hsError, Thread);
   FReloadPage := nil;
+  FExportPage := nil;
   Changed;
 end;
 
@@ -681,7 +833,8 @@ end;
 
 procedure TEditorTab.Cancel;
 begin
-  if not CanAbandon then Exit;
+  if FExporting then FExportCanceled := True;
+  if not CanAbandon or FExporting then Exit;
   Inc(FCancelTries);
   FThread.Cancel;
   AddMessage('Cancelamento solicitado.');
@@ -702,7 +855,7 @@ end;
 
 function TEditorTab.MustAbandon: Boolean;
 begin
-  Result := Running and ((FCancelTries > 0) or not TDBSession.SupportsCancel(FInfo.DBType));
+  Result := Running and not FExporting and ((FCancelTries > 0) or not TDBSession.SupportsCancel(FInfo.DBType));
 end;
 
 function TEditorTab.CanAbandon: Boolean;
@@ -714,12 +867,15 @@ procedure TEditorTab.Abandon;
 var
   AutoCommitWasOn: Boolean;
 begin
-  if not CanAbandon then Exit;
+  if not CanAbandon or FExporting then Exit;
   AutoCommitWasOn := FSession.AutoCommit;
   { A thread passa a ser dona da sessão antiga. }
   FThread.Abandon;
   FThread := nil;
+  if not Assigned(FReloadPage) and not Assigned(FExportPage) then
+    NotifyExecuted(hsCanceled, nil);
   FReloadPage := nil;
+  FExportPage := nil;
   FSession := TDBSession.Create(FInfo);
   FSession.AutoCommit := AutoCommitWasOn;
   AddMessage('Execução abandonada. O comando pode continuar no banco até terminar; as alterações pendentes serão ' +
@@ -826,6 +982,37 @@ procedure TEditorTab.ReplaceSelection(const aText: String);
 begin
   FSelector.DiscardAutoSelection;
   FEditor.SelText := aText;
+end;
+
+procedure TEditorTab.InsertText(const aText: String; aCaret, aReplace: Integer);
+var
+  Start: TPoint;
+  i, First: Integer;
+begin
+  FSelector.DiscardAutoSelection;
+  FEditor.BeginUndoBlock;
+  try
+    if aReplace > 0 then
+    begin
+      Start := FEditor.LogicalCaretXY;
+      FEditor.BlockBegin := Point(Start.X - aReplace, Start.Y);
+      FEditor.BlockEnd := Start;
+    end;
+    Start := FEditor.LogicalCaretXY;
+    if FEditor.SelAvail then Start := FEditor.BlockBegin;
+    FEditor.SelText := aText;
+    First := 1;
+    for i := 1 to Min(aCaret - 1, Length(aText)) do
+      if aText[i] = #10 then
+      begin
+        Inc(Start.Y);
+        Start.X := 1;
+        First := i + 1;
+      end;
+    FEditor.LogicalCaretXY := Point(Start.X + aCaret - First, Start.Y);
+  finally
+    FEditor.EndUndoBlock;
+  end;
 end;
 
 procedure TEditorTab.ReplaceAllText(const aText: String);

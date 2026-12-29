@@ -10,7 +10,7 @@ unit test_servers;
 interface
 
 uses
-  fpcunit, testregistry, udbtypes, udbsession, uqueryexec, umetadata;
+  fpcunit, testregistry, udbtypes, udbsession, uqueryexec, umetadata, ucatalog;
 
 type
   TServerTest = class(TTestCase)
@@ -27,7 +27,7 @@ type
     function Value(const aSQL: String): String;
     function FromClause: String;
     procedure Done(Sender: TObject);
-    procedure MetadataChanged(aService: TMetadataService; const aTable: String);
+    procedure MetadataChanged(aService: TMetadataService; const aKey: String);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -37,6 +37,8 @@ type
     procedure ConectaEIdentifica;
     procedure RecusaSenhaErradaERecupera;
     procedure ExecutaEPreservaTipos;
+    procedure LeTiposProprios;
+    procedure ExportaEReimporta;
     procedure ControlaTransacao;
     procedure SessoesIndependentes;
     procedure ExibeResultadosEspeciais;
@@ -45,14 +47,18 @@ type
     procedure LeMetadados;
   end;
 
-implementation
-
-uses
-  Classes, SysUtils, Contnrs, DB, SQLDB, ucredentials, usqltext, uconnfactory;
-
 const
   VARIABLES: array[TDBType] of String = ('', 'EXSQL_TEST_MSSQL', 'EXSQL_TEST_FIREBIRD', 'EXSQL_TEST_POSTGRES',
     'EXSQL_TEST_MYSQL', 'EXSQL_TEST_MARIADB', '', 'EXSQL_TEST_ORACLE', 'EXSQL_TEST_ODBC');
+
+function IsServerConfigured(aKind: TDBType): Boolean;
+{ Dados da variável de ambiente; o chamador é dono do objeto. }
+function ServerInfo(aKind: TDBType): TConnectionInfo;
+
+implementation
+
+uses
+  Classes, SysUtils, StrUtils, Contnrs, DB, SQLDB, uexport, ucredentials, usqltext, uconnfactory;
 
 constructor TServerTest.CreateFor(aKind: TDBType; const aName: String);
 begin
@@ -60,21 +66,32 @@ begin
   FKind := aKind;
 end;
 
-procedure TServerTest.SetUp;
+function IsServerConfigured(aKind: TDBType): Boolean;
+begin
+  Result := (VARIABLES[aKind] <> '') and (GetEnvironmentVariable(VARIABLES[aKind]) <> '');
+end;
+
+function ServerInfo(aKind: TDBType): TConnectionInfo;
 var
   Parts: array of String;
 begin
-  Parts := GetEnvironmentVariable(VARIABLES[FKind]).Split(['|']);
-  AssertTrue('formato: servidor|porta|banco|usuário|senha|biblioteca', Length(Parts) = 6);
-  FInfo := TConnectionInfo.Create;
-  FInfo.aCodType := Ord(FKind);
-  FInfo.aHost := Parts[0];
-  FInfo.aPort := StrToIntDef(Parts[1], 0);
-  FInfo.aDatabase := Parts[2];
-  FInfo.aUser := Parts[3];
+  Parts := GetEnvironmentVariable(VARIABLES[aKind]).Split(['|']);
+  if Length(Parts) <> 6 then
+    raise Exception.Create('Formato: servidor|porta|banco|usuário|senha|biblioteca');
+  Result := TConnectionInfo.Create;
+  Result.aCodType := Ord(aKind);
+  Result.aHost := Parts[0];
+  Result.aPort := StrToIntDef(Parts[1], 0);
+  Result.aDatabase := Parts[2];
+  Result.aUser := Parts[3];
   if Parts[4] <> '' then
-    FInfo.aPassword := ProtectSecret(Parts[4]);
-  FInfo.aLibrary := Parts[5];
+    Result.aPassword := ProtectSecret(Parts[4]);
+  Result.aLibrary := Parts[5];
+end;
+
+procedure TServerTest.SetUp;
+begin
+  FInfo := ServerInfo(FKind);
   FSession := TDBSession.Create(FInfo);
 end;
 
@@ -206,6 +223,105 @@ begin
   end;
 end;
 
+{ Tipos que os drivers originais recusam, arredondam ou truncam. }
+procedure TServerTest.LeTiposProprios;
+var
+  Item: TExecResult;
+begin
+  FSession.Open;
+  Item := RunStatement(FSession, 'select cast(9999999999999.9999 as decimal(17,4)), cast(''<a>x</a>'' as xml), ' +
+    'cast(''/1/'' as hierarchyid), N''日本''');
+  try
+    AssertEquals('99999999999999999', StringReplace(StringReplace(Item.Data.Fields[0].AsString, ',', '', []), '.', '', []));
+    AssertEquals('<a>x</a>', Item.Data.Fields[1].AsString);
+    AssertFalse(Item.Data.Fields[2].IsNull);
+    AssertEquals('日本', Item.Data.Fields[3].AsString);
+  finally
+    Item.Free;
+  end;
+end;
+
+{ O SQL INSERT exportado precisa recriar os mesmos dados no próprio banco. }
+procedure TServerTest.ExportaEReimporta;
+var
+  Stamp, Blob, Decimal, FileName, First, Line, Table: String;
+  Options: TExportOptions;
+  Results: TObjectList;
+  Content: TStringList;
+
+  function Export: String;
+  var
+    Exporter: TFileExporter;
+  begin
+    Exporter := CreateExporter(FileName, Options);
+    try
+      RunStatement(FSession, 'select * from exsql_t order by i', 0, nil, Exporter).Free;
+      Exporter.Save;
+    finally
+      Exporter.Free;
+    end;
+    Content.LoadFromFile(FileName);
+    Result := Content.Text;
+  end;
+
+begin
+  FSession.Open;
+  Stamp := 'timestamp';
+  Blob := 'blob';
+  Decimal := 'decimal(18,4)';
+  Line := '2024-02-29 13:14:15';
+  case FKind of
+    dbPostgres: Blob := 'bytea';
+    dbMSSQL: Blob := 'varbinary(max)';
+    dbODBC: Blob := '';
+  end;
+  if FKind in [dbMySQL, dbMariaDB, dbMSSQL, dbODBC] then Stamp := 'datetime';
+  if FKind = dbODBC then Decimal := 'double';
+  Table := 'create table exsql_t (i integer, n ' + Decimal + ', f double precision, s varchar(60), d ' + Stamp;
+  if FKind = dbODBC then Table := StringReplace(Table, 'double precision', 'double', []);
+  if FKind <> dbODBC then Table := Table + ', dia date, h time, b ' + Blob;
+  Table := Table + ')';
+  Run(Table);
+  Run('commit');
+  if FKind = dbODBC then
+    Run('insert into exsql_t values (1, 12345678901.1234, 0.1, ''D''''Ávila; \ "x"'', ''' + Line + ''')')
+  else
+    Run('insert into exsql_t (i, n, f, s, d, dia, h) values (1, 12345678901.1234, 0.1, ''D''''Ávila; ' +
+      IfThen(FKind in [dbMySQL, dbMariaDB], '\\', '\') + ' "x"'', ''' + Line + ''', ''2024-02-29'', ''13:14:15'')');
+  case FKind of
+    dbPostgres: Run('update exsql_t set b = ''\x00ff27''');
+    dbMSSQL: Run('update exsql_t set b = 0x00ff27');
+    dbODBC: ;
+    else Run('update exsql_t set b = x''00ff27''');
+  end;
+  Run('insert into exsql_t (i) values (2)');
+  Run('commit');
+
+  FileName := GetTempFileName('', 'exsqlexp');
+  Options := DefaultExportOptions;
+  Options.Format := efSQL;
+  Options.DBType := FKind;
+  Options.TableName := 'exsql_t';
+  Content := TStringList.Create;
+  Results := TObjectList.Create(True);
+  try
+    First := Export;
+    AssertEquals('duas linhas: ' + First, 2, Content.Count);
+    AssertTrue(First, Pos('D''''Ávila; \', First) > 0);
+    AssertTrue(First, Pos('12345678901.1234', First) > 0);
+    if FKind <> dbODBC then AssertTrue(First, Pos('00FF27', First) > 0);
+    Run('delete from exsql_t');
+    RunStatements(FSession, SplitSQL(First, FKind), 0, nil, Results);
+    AssertEquals(First, '', TExecResult(Results.Last).ErrorMessage);
+    Run('commit');
+    AssertEquals(First, Export);
+  finally
+    Results.Free;
+    Content.Free;
+    DeleteFile(FileName);
+  end;
+end;
+
 procedure TServerTest.ControlaTransacao;
 begin
   FSession.Open;
@@ -243,7 +359,11 @@ begin
     Other.Open;
     Run('insert into exsql_t values (1)');
     if FKind = dbODBC then Exit;
-    Item := RunStatement(Other, 'select count(*) from exsql_t');
+    { No SQL Server, a leitura comum esperaria pela gravação pendente. }
+    if FKind = dbMSSQL then
+      Item := RunStatement(Other, 'select count(*) from exsql_t with (readpast)')
+    else
+      Item := RunStatement(Other, 'select count(*) from exsql_t');
     try
       AssertEquals(0, Item.Data.Fields[0].AsInteger);
     finally
@@ -369,10 +489,10 @@ begin
   AssertEquals('a sessão continua utilizável', '1', Value('select 1' + FromClause));
 end;
 
-procedure TServerTest.MetadataChanged(aService: TMetadataService; const aTable: String);
+procedure TServerTest.MetadataChanged(aService: TMetadataService; const aKey: String);
 begin
-  if aTable <> '' then
-    FColumnsOf := aTable
+  if aKey <> '' then
+    FColumnsOf := aKey
   else if aService.State = msFailed then
     FDoneError := aService.ErrorMessage;
 end;
@@ -380,7 +500,21 @@ end;
 procedure TServerTest.LeMetadados;
 var
   Limit: QWord;
-  Table: String;
+
+  { Lê as colunas pelo serviço e devolve a quantidade. }
+  function CountColumns(const aTable: String): Integer;
+  var
+    Item: TCatalogItem;
+  begin
+    Item := FService.FindRelation('', aTable);
+    AssertNotNull('tabela não listada: ' + aTable, Item);
+    FService.Request(ckColumn, Item.Schema, Item.Name);
+    while (FColumnsOf <> TMetadataService.ListKey(ckColumn, Item.Schema, Item.Name)) and (GetTickCount64 < Limit) do
+      CheckSynchronize(10);
+    AssertEquals('', FService.ListError(ckColumn, Item.Schema, Item.Name));
+    Result := FService.Items(ckColumn, Item.Schema, Item.Name).Count;
+  end;
+
 begin
   FSession.Open;
   TryRun('drop table ' + QuoteIdentifier(FKind, 'Exsql Mista'));
@@ -396,20 +530,11 @@ begin
     Limit := GetTickCount64 + 10000;
     while (FService.State = msConnecting) and (GetTickCount64 < Limit) do CheckSynchronize(10);
     AssertEquals('', FDoneError);
-    Table := FService.FindTable('EXSQL_T');
-    AssertTrue('tabela não listada', Table <> '');
-    FService.RequestColumns(Table);
-    while (FColumnsOf <> Table) and (GetTickCount64 < Limit) do CheckSynchronize(10);
-    AssertEquals(2, FService.Columns(Table).Count);
-    AssertTrue(SameText('codigo', FService.Columns(Table).Names[0]));
+    AssertEquals(2, CountColumns('EXSQL_T'));
     if FKind <> dbODBC then
-    begin
-      Table := FService.FindTable('exsql mista');
-      AssertTrue('tabela com espaço não listada', Table <> '');
-      FService.RequestColumns(Table);
-      while (FColumnsOf <> Table) and (GetTickCount64 < Limit) do CheckSynchronize(10);
-      AssertEquals('nome com espaço e maiúsculas', 1, FService.Columns(Table).Count);
-    end;
+      AssertEquals('nome com espaço e maiúsculas', 1, CountColumns('exsql mista'));
+    if HasSchemas(FKind) then
+      AssertEquals(FService.DefaultSchema, FService.FindSchema(UpperCase(FService.DefaultSchema)));
   finally
     if FDoneError = '' then FService.Shutdown;
     Limit := GetTickCount64 + 5000;
@@ -421,7 +546,7 @@ begin
 end;
 
 const
-  TESTS: array[0..8] of String = ('ConectaEIdentifica', 'RecusaSenhaErradaERecupera', 'ExecutaEPreservaTipos',
+  TESTS: array[0..9] of String = ('ExportaEReimporta', 'ConectaEIdentifica', 'RecusaSenhaErradaERecupera', 'ExecutaEPreservaTipos',
     'ControlaTransacao', 'SessoesIndependentes', 'ExibeResultadosEspeciais', 'CriaRotinaPorScript',
     'CancelaConsulta', 'LeMetadados');
 
@@ -432,11 +557,14 @@ var
   i: Integer;
 begin
   for Kind := dbMSSQL to dbODBC do
-    if (VARIABLES[Kind] <> '') and (GetEnvironmentVariable(VARIABLES[Kind]) <> '') then
+    if IsServerConfigured(Kind) then
     begin
       Suite := TTestSuite.Create(VARIABLES[Kind]);
       for i := Low(TESTS) to High(TESTS) do
-        Suite.AddTest(TServerTest.CreateFor(Kind, TESTS[i]));
+        { Os tipos usados na exportação não existem no Oracle. }
+        if (Kind <> dbOracle) or (TESTS[i] <> 'ExportaEReimporta') then
+          Suite.AddTest(TServerTest.CreateFor(Kind, TESTS[i]));
+      if Kind = dbMSSQL then Suite.AddTest(TServerTest.CreateFor(Kind, 'LeTiposProprios'));
       GetTestRegistry.AddTest(Suite);
     end;
 end;

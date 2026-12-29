@@ -25,14 +25,16 @@ type
     procedure RecusaVersaoMaisNova;
     procedure GravaEditaEExcluiConexao;
     procedure AtualizaBancoDaVersao1;
-    procedure GravaHistorico;
   end;
+
+{ Volta o banco interno aberto à estrutura da versão 2. }
+procedure UndoVersion3;
 
 implementation
 
 uses
   Classes, SysUtils, Contnrs, SQLDB, SQLite3Conn, DCPrijndael, DCPsha256,
-  ucredentials, ulegacycipher, uinternaldb, udbtypes, uconnstore, uhistorystore;
+  ucredentials, ulegacycipher, uinternaldb, udbtypes, uconnstore;
 
 const
   SENHA = 'sénha "forte" 123';
@@ -251,6 +253,18 @@ begin
   end;
 end;
 
+procedure UndoVersion3;
+const
+  ADDED: array[0..6] of String = ('CODCONN', 'SESSION', 'STATUS', 'DURATIONMS', 'ROWCOUNT', 'ERRORTEXT', 'CHANGED');
+var
+  i: Integer;
+begin
+  MainConn.ExecuteDirect('DROP INDEX IXHISTORYCONN');
+  for i := Low(ADDED) to High(ADDED) do
+    MainConn.ExecuteDirect('ALTER TABLE HISTORY DROP COLUMN ' + ADDED[i]);
+  MainConn.ExecuteDirect('DROP TABLE SAVEDSQL');
+end;
+
 procedure TInternalDBTest.AtualizaBancoDaVersao1;
 var
   Infos: TObjectList;
@@ -258,6 +272,7 @@ begin
   PrepareInternalDatabase(FTarget, FLegacy);
   OpenInternalDatabase(FTarget);
   { Volta à estrutura anterior, sem grupo e favorita. }
+  UndoVersion3;
   MainConn.ExecuteDirect('ALTER TABLE connection DROP COLUMN groupname');
   MainConn.ExecuteDirect('ALTER TABLE connection DROP COLUMN favorite');
   MainConn.ExecuteDirect('INSERT INTO connection (name, codtype) VALUES (''Antiga'', 6)');
@@ -275,23 +290,6 @@ begin
     AssertFalse(TConnectionInfo(Infos[0]).aFavorite);
   finally
     FreeInfos(Infos);
-  end;
-end;
-
-procedure TInternalDBTest.GravaHistorico;
-var
-  List: TStringList;
-begin
-  PrepareInternalDatabase(FTarget, FLegacy);
-  OpenInternalDatabase(FTarget);
-  List := TStringList.Create;
-  try
-    AddHistoryEntry('A', 'select f(1)');
-    LoadHistoryEntries('A', List);
-    AssertEquals(1, List.Count);
-    AssertEquals('select f(1)', ExtractSQLFromHistoryItem(List[0]));
-  finally
-    List.Free;
   end;
 end;
 

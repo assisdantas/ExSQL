@@ -31,14 +31,33 @@ type
 
   TCancelCheck = function: Boolean of object;
 
+  TResultColumn = record
+    Name: String;               // nunca vazio nem repetido
+    Kind: TFieldType;
+  end;
+  TResultColumns = array of TResultColumn;
+
+  { Recebe as linhas uma a uma, em vez de guardá-las na memória. }
+  TRowSink = class
+  public
+    procedure BeginRows(const aColumns: TResultColumns); virtual; abstract;
+    procedure WriteRow(aFields: TFields); virtual; abstract;
+    procedure EndRows; virtual; abstract;
+  end;
+
 { aMaxRows = 0 carrega todas as linhas. Se a instrução falhar sem haver trabalho
-  anterior, a transação é encerrada. O chamador é dono do resultado. }
+  anterior, a transação é encerrada. O chamador é dono do resultado. Com aSink, as
+  linhas vão para ele e Data fica nil. }
 function RunStatement(aSession: TDBSession; const aSQL: String; aMaxRows: Integer = 0;
-  aCanceled: TCancelCheck = nil): TExecResult;
+  aCanceled: TCancelCheck = nil; aSink: TRowSink = nil): TExecResult;
 { Executa em ordem e para no primeiro erro, registrado no último resultado. Os
   comandos já executados continuam pendentes. }
 procedure RunStatements(aSession: TDBSession; const aStatements: TSQLStatements; aMaxRows: Integer;
-  aCanceled: TCancelCheck; aResults: TObjectList);
+  aCanceled: TCancelCheck; aResults: TObjectList; aSink: TRowSink = nil);
+{ Envia as linhas a partir do início e devolve quantas foram. }
+function SendRows(aData: TDataSet; const aColumns: TResultColumns; aSink: TRowSink; aCanceled: TCancelCheck): Int64;
+{ Colunas de um resultado já carregado. }
+function DataColumns(aData: TDataSet): TResultColumns;
 function MonotonicNs: Int64;
 
 type
@@ -55,13 +74,14 @@ type
     FElapsedNs: Int64;
     FCanceled: Boolean;
     FAbandoned: Boolean;
+    FSink: TRowSink;
     function IsCanceled: Boolean;
     procedure Finish;
   protected
     procedure Execute; override;
   public
     constructor Create(aSession: TDBSession; const aStatements: TSQLStatements; aMaxRows: Integer;
-      aOnDone: TNotifyEvent);
+      aOnDone: TNotifyEvent; aSink: TRowSink = nil);
     destructor Destroy; override;
     { Impede novas instruções; interromper a atual cabe a TDBSession.RequestCancel. }
     procedure Cancel;
@@ -73,6 +93,8 @@ type
     property ErrorMessage: String read FErrorMessage;
     property ElapsedNs: Int64 read FElapsedNs;
     property Canceled: Boolean read FCanceled;
+    { A thread é dona. }
+    property Sink: TRowSink read FSink;
   end;
 
 implementation
@@ -118,6 +140,9 @@ type
   public
     { Devolve True se há linhas a ler. }
     function Run(aType: TDBType): Boolean;
+    { Chamar antes de encerrar a transação: no Oracle, o comando deixa de ser
+      válido com ela e não pode mais ser liberado. }
+    procedure Release;
   end;
 
 function TExecQuery.Run(aType: TDBType): Boolean;
@@ -151,6 +176,12 @@ begin
   end;
 end;
 
+procedure TExecQuery.Release;
+begin
+  Close;
+  UnPrepare;
+end;
+
 function MemoryFieldType(aType: TFieldType): TFieldType;
 begin
   case aType of
@@ -162,6 +193,18 @@ begin
     ftOraBlob, ftGraphic, ftParadoxOle, ftDBaseOle, ftTypedBinary: Result := ftBlob;
     else Result := aType;
   end;
+end;
+
+{ O TBufDataset transforma em NULL um texto ou binário vazio. Aqui a diferença é
+  mantida: grava um byte e depois zera o tamanho. }
+procedure SetEmptyBlob(aField: TField);
+var
+  Content: TBufBlobField;
+begin
+  aField.AsString := ' ';
+  if not aField.DataSet.GetFieldData(aField, @Content) then Exit;
+  ReAllocMem(Content.BlobBuffer^.Buffer, 0);
+  Content.BlobBuffer^.Size := 0;
 end;
 
 procedure CopyField(aSource, aTarget: TField);
@@ -179,30 +222,87 @@ begin
     ftBlob, ftBytes, ftVarBytes: aTarget.AsBytes := aSource.AsBytes;
     else aTarget.AsString := aSource.AsString;
   end;
+  if aTarget.IsNull and aTarget.IsBlob then SetEmptyBlob(aTarget);
 end;
 
-function LoadRows(aQuery: TSQLQuery; aMaxRows: Integer; aCanceled: TCancelCheck; out aTruncated: Boolean): TBufDataset;
+function ReadColumns(aQuery: TSQLQuery; aType: TDBType): TResultColumns;
+var
+  i, j: Integer;
+begin
+  Result := nil;
+  SetLength(Result, aQuery.FieldCount);
+  for i := 0 to High(Result) do
+  begin
+    Result[i].Kind := MemoryFieldType(aQuery.Fields[i].DataType);
+    { DATE no Oracle também guarda a hora. }
+    if (aType = dbOracle) and (Result[i].Kind = ftDate) then Result[i].Kind := ftDateTime;
+    Result[i].Name := aQuery.Fields[i].FieldName;
+    j := 0;
+    while (j < i) and not SameText(Result[j].Name, Result[i].Name) do Inc(j);
+    if (Result[i].Name = '') or (j < i) then
+      Result[i].Name := Trim(Result[i].Name + ' ' + IntToStr(i + 1));
+  end;
+end;
+
+function DataColumns(aData: TDataSet): TResultColumns;
+var
+  i: Integer;
+begin
+  Result := nil;
+  SetLength(Result, aData.FieldCount);
+  for i := 0 to High(Result) do
+  begin
+    Result[i].Name := aData.Fields[i].FieldName;
+    Result[i].Kind := aData.Fields[i].DataType;
+  end;
+end;
+
+procedure CheckCanceled(aCanceled: TCancelCheck);
+begin
+  if Assigned(aCanceled) and aCanceled() then
+    raise EExecutionCanceled.Create('Execução cancelada pelo usuário.');
+end;
+
+function SendRows(aData: TDataSet; const aColumns: TResultColumns; aSink: TRowSink; aCanceled: TCancelCheck): Int64;
+begin
+  Result := 0;
+  aSink.BeginRows(aColumns);
+  while not aData.EOF do
+  begin
+    CheckCanceled(aCanceled);
+    aSink.WriteRow(aData.Fields);
+    Inc(Result);
+    aData.Next;
+  end;
+  CheckCanceled(aCanceled);
+  aSink.EndRows;
+end;
+
+function LoadRows(aQuery: TSQLQuery; aType: TDBType; aMaxRows: Integer; aCanceled: TCancelCheck; out aTruncated: Boolean): TBufDataset;
 var
   i, Count: Integer;
   Source: TField;
   Def: TFieldDef;
+  Columns: TResultColumns;
   Kind: TFieldType;
-  FieldName: String;
+  Size: Integer;
 begin
   aTruncated := False;
+  Columns := ReadColumns(aQuery, aType);
   Result := TBufDataset.Create(nil);
   try
     for i := 0 to aQuery.FieldCount - 1 do
     begin
       Source := aQuery.Fields[i];
-      Kind := MemoryFieldType(Source.DataType);
-      FieldName := Source.FieldName;
-      if (FieldName = '') or (Result.FieldDefs.IndexOf(FieldName) >= 0) then
-        FieldName := Trim(FieldName + ' ' + IntToStr(i + 1));
+      Kind := Columns[i].Kind;
+      Size := Source.Size;
+      { O driver do Oracle mede textos em bytes; em memória cada letra já reserva
+        quatro. }
+      if (aType = dbOracle) and (Kind = ftString) then Size := (Size + 3) div 4;
       if Kind in [ftString, ftGuid] then
-        Def := TFieldDef.Create(Result.FieldDefs, FieldName, Kind, Source.Size, False, i + 1, CP_UTF8)
+        Def := TFieldDef.Create(Result.FieldDefs, Columns[i].Name, Kind, Size, False, i + 1, CP_UTF8)
       else
-        Def := TFieldDef.Create(Result.FieldDefs, FieldName, Kind, Source.Size, False, i + 1);
+        Def := TFieldDef.Create(Result.FieldDefs, Columns[i].Name, Kind, Size, False, i + 1);
       if Source is TFMTBCDField then
         Def.Precision := TFMTBCDField(Source).Precision;
     end;
@@ -211,8 +311,7 @@ begin
     Count := 0;
     while not aQuery.EOF do
     begin
-      if Assigned(aCanceled) and aCanceled() then
-        raise EExecutionCanceled.Create('Execução cancelada pelo usuário.');
+      CheckCanceled(aCanceled);
       if (aMaxRows > 0) and (Count >= aMaxRows) then
       begin
         aTruncated := True;
@@ -269,7 +368,7 @@ begin
 end;
 
 function RunStatement(aSession: TDBSession; const aSQL: String; aMaxRows: Integer;
-  aCanceled: TCancelCheck): TExecResult;
+  aCanceled: TCancelCheck; aSink: TRowSink): TExecResult;
 var
   Query: TExecQuery;
   Trans: TTabTransaction;
@@ -315,6 +414,9 @@ begin
       Query.ParamCheck := False;
       Query.ParseSQL := False;
       Query.UniDirectional := True;
+      { Sem isto, toda quebra de linha viraria a do Windows, até dentro de textos
+        entre aspas. }
+      Query.SQL.LineBreak := #10;
       Query.SQL.Text := AdaptSQL(aSQL, aSession.DBType);
       try
         if ForbidsTransaction(aSQL, aSession.DBType) then
@@ -324,14 +426,16 @@ begin
         end;
 
         Trans.BeginWork(MayWrite);
-        if Query.Run(aSession.DBType) then
-        begin
-          Result.Data := LoadRows(Query, aMaxRows, aCanceled, Result.Truncated);
-          Result.RowsAffected := Result.Data.RecordCount;
-        end
+        if not Query.Run(aSession.DBType) then
+          Result.RowsAffected := Query.RowsAffected
+        else if Assigned(aSink) then
+          Result.RowsAffected := SendRows(Query, ReadColumns(Query, aSession.DBType), aSink, aCanceled)
         else
-          Result.RowsAffected := Query.RowsAffected;
-        Query.Close;
+        begin
+          Result.Data := LoadRows(Query, aSession.DBType, aMaxRows, aCanceled, Result.Truncated);
+          Result.RowsAffected := Result.Data.RecordCount;
+        end;
+        Query.Release;
 
         if Implicit then
         begin
@@ -343,7 +447,7 @@ begin
           Trans.Commit;
       except
         try
-          Query.Close;
+          Query.Release;
           if Implicit then
             { Mesmo falhando, estes comandos confirmam o que havia antes. }
             Trans.Commit
@@ -365,7 +469,7 @@ begin
 end;
 
 procedure RunStatements(aSession: TDBSession; const aStatements: TSQLStatements; aMaxRows: Integer;
-  aCanceled: TCancelCheck; aResults: TObjectList);
+  aCanceled: TCancelCheck; aResults: TObjectList; aSink: TRowSink);
 var
   i: Integer;
   Item: TExecResult;
@@ -375,9 +479,8 @@ begin
   begin
     StartNs := MonotonicNs;
     try
-      if Assigned(aCanceled) and aCanceled() then
-        raise EExecutionCanceled.Create('Execução cancelada pelo usuário.');
-      Item := RunStatement(aSession, aStatements[i].Text, aMaxRows, aCanceled);
+      CheckCanceled(aCanceled);
+      Item := RunStatement(aSession, aStatements[i].Text, aMaxRows, aCanceled, aSink);
       Item.Line := aStatements[i].Line;
       aResults.Add(Item);
     except
@@ -399,7 +502,7 @@ end;
 { TSQLExecThread }
 
 constructor TSQLExecThread.Create(aSession: TDBSession; const aStatements: TSQLStatements; aMaxRows: Integer;
-  aOnDone: TNotifyEvent);
+  aOnDone: TNotifyEvent; aSink: TRowSink);
 begin
   inherited Create(True);
   FreeOnTerminate := True;
@@ -407,12 +510,14 @@ begin
   FStatements := aStatements;
   FMaxRows := aMaxRows;
   FOnDone := aOnDone;
+  FSink := aSink;
   FResults := TObjectList.Create(True);
 end;
 
 destructor TSQLExecThread.Destroy;
 begin
   FResults.Free;
+  FSink.Free;
   inherited Destroy;
 end;
 
@@ -446,7 +551,7 @@ begin
   StartNs := MonotonicNs;
   try
     FSession.Open;
-    RunStatements(FSession, FStatements, FMaxRows, @IsCanceled, FResults);
+    RunStatements(FSession, FStatements, FMaxRows, @IsCanceled, FResults, FSink);
   except
     on E: Exception do
       FErrorMessage := E.Message;

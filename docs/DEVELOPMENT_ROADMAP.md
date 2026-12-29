@@ -18,7 +18,6 @@ Objetivo: impedir perda de dados e permitir compilar e testar com segurança.
 
 Pendências levadas adiante:
 
-- Mover a exportação para um serviço, na Fase 6: T04.
 - Decidir sobre a remoção da pasta `bcrypt/`: T08.
 - Proteção de senhas no Linux, antes do pacote Linux: S01.
 
@@ -30,7 +29,7 @@ Pendências levadas adiante:
 - Testar conexão, reconectar, agrupar e marcar favoritas.
 - Validar cada conector: conexão, execução, metadados e transação.
 
-Pendência: SQL Server e Oracle não foram validados, por falta de ambiente de teste e biblioteca cliente. Ver [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
+SQL Server e Oracle foram validados depois, junto com a Fase 5; no Oracle, só para leitura. Ver [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
 
 ## Fase 3 — Editor (concluída)
 
@@ -45,16 +44,18 @@ Pendência: SQL Server e Oracle não foram validados, por falta de ambiente de t
 - Divisão correta de scripts, com um resultado por instrução: D12.
 - Autocommit configurável e carregamento limitado de grandes resultados.
 
-## Fase 5 — Explorador
+## Fase 5 — Explorador (concluída)
 
 - Schemas, views, chaves, índices, rotinas e demais objetos suportados por SGBD.
 - Nomes delimitados pelo dialeto: D15. Gerar SELECT e obter DDL.
+- Pendência: no Oracle, falta validar a gravação.
 
-## Fase 6 — Produtividade
+## Fase 6 — Produtividade (concluída)
 
 - Histórico com texto original, resultado, pesquisa, retenção e proteção: D16, S03.
 - Exportação sequencial para CSV, JSON, XLSX, HTML, XML e SQL INSERT.
-- Snippets, consultas favoritas e geradores.
+- Snippets, consultas favoritas e geradores de INSERT, UPDATE e DELETE.
+- Levados adiante: comparação de scripts, histórico de documentos e informações da sessão e do servidor. No Oracle, falta validar a exportação em SQL INSERT.
 
 ## Fase 7 — Interface
 
@@ -85,6 +86,6 @@ Pendência: SQL Server e Oracle não foram validados, por falta de ambiente de t
 
 ## Requisitos para validar os conectores
 
-- Docker em execução para PostgreSQL, MySQL, MariaDB e Firebird.
+- Docker em execução para PostgreSQL, MySQL, MariaDB, Firebird e SQL Server.
 - Bibliotecas cliente na mesma arquitetura do executável.
-- Acesso a ambientes de teste de Oracle e SQL Server. Nunca usar produção.
+- Acesso a um ambiente de teste de Oracle. Nunca usar produção.

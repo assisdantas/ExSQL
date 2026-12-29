@@ -2,7 +2,7 @@ unit uinternaldb;
 
 {$mode ObjFPC}{$H+}
 
-{ Banco interno do ExSQL (conexões e histórico) e suas migrações. A versão do
+{ Banco interno do ExSQL (conexões, histórico, consultas favoritas e snippets) e suas migrações. A versão do
   esquema fica em PRAGMA user_version. }
 
 interface
@@ -14,7 +14,7 @@ type
   EInternalDatabase = class(Exception);
 
 const
-  SCHEMA_VERSION = 2;
+  SCHEMA_VERSION = 3;
 
 var
   MainConn: TSQLite3Connection;
@@ -31,7 +31,7 @@ procedure CloseInternalDatabase;
 implementation
 
 uses
-  Classes, sqlite3dyn, ucredentials, ulegacycipher;
+  Classes, sqlite3dyn, ucredentials, ulegacycipher, udbtypes, usqlsecrets;
 
 var
   LibLoader: TSQLDBLibraryLoader;
@@ -130,6 +130,98 @@ begin
   aConn.ExecuteDirect('ALTER TABLE connection ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0', aTrans);
 end;
 
+{ Retira as senhas que as versões anteriores guardavam no histórico. }
+procedure MaskHistory(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
+var
+  Source, Update: TSQLQuery;
+  Content: String;
+  Found: Boolean;
+begin
+  Source := TSQLQuery.Create(nil);
+  Update := TSQLQuery.Create(nil);
+  try
+    Source.DataBase := aConn;
+    Source.Transaction := aTrans;
+    Update.DataBase := aConn;
+    Update.Transaction := aTrans;
+    Source.PacketRecords := -1;
+    Source.SQL.Text := 'SELECT H.CODHIST, H.SQLTEXT, C.CODTYPE FROM HISTORY H ' +
+      'LEFT JOIN CONNECTION C ON C.CODCONN = H.CODCONN WHERE H.SQLTEXT IS NOT NULL';
+    Update.SQL.Text := 'UPDATE HISTORY SET SQLTEXT = :SQLTEXT, CHANGED = 1 WHERE CODHIST = :CODHIST';
+    Source.Open;
+    while not Source.EOF do
+    begin
+      Content := MaskSecrets(Source.Fields[1].AsString, DBTypeOf(Source.Fields[2].AsInteger), Found);
+      if Found then
+      begin
+        Update.ParamByName('SQLTEXT').AsString := Content;
+        Update.ParamByName('CODHIST').AsLargeInt := Source.Fields[0].AsLargeInt;
+        Update.ExecSQL;
+      end;
+      Source.Next;
+    end;
+  finally
+    Update.Free;
+    Source.Free;
+  end;
+end;
+
+procedure AddSnippets(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
+const
+  BREAK = #10;
+  SNIPPETS: array[0..6, 0..2] of String = (
+    ('sel', 'SELECT com filtro', 'SELECT ${colunas:*}' + BREAK + 'FROM ${tabela}' + BREAK + 'WHERE ${cursor};'),
+    ('cnt', 'Contar linhas', 'SELECT COUNT(*)' + BREAK + 'FROM ${tabela};'),
+    ('grp', 'Contar por grupo', 'SELECT ${coluna}, COUNT(*)' + BREAK + 'FROM ${tabela}' + BREAK + 'GROUP BY ${coluna}' + BREAK +
+      'ORDER BY COUNT(*) DESC;'),
+    ('ins', 'INSERT', 'INSERT INTO ${tabela} (${colunas})' + BREAK + 'VALUES (${cursor});'),
+    ('upd', 'UPDATE com filtro', 'UPDATE ${tabela}' + BREAK + 'SET ${coluna} = ${valor}' + BREAK + 'WHERE ${cursor};'),
+    ('del', 'DELETE com filtro', 'DELETE FROM ${tabela}' + BREAK + 'WHERE ${cursor};'),
+    ('cas', 'CASE', 'CASE' + BREAK + '  WHEN ${cursor} THEN ' + BREAK + '  ELSE ' + BREAK + 'END'));
+var
+  Query: TSQLQuery;
+  i: Integer;
+begin
+  Query := TSQLQuery.Create(nil);
+  try
+    Query.DataBase := aConn;
+    Query.Transaction := aTrans;
+    Query.SQL.Text := 'INSERT INTO SAVEDSQL (KIND, NAME, SCOPE, ABBREVIATION, SQLTEXT) VALUES (2, :NAME, 0, :ABBREVIATION, :SQLTEXT)';
+    for i := Low(SNIPPETS) to High(SNIPPETS) do
+    begin
+      Query.ParamByName('ABBREVIATION').AsString := SNIPPETS[i, 0];
+      Query.ParamByName('NAME').AsString := SNIPPETS[i, 1];
+      Query.ParamByName('SQLTEXT').AsString := SNIPPETS[i, 2];
+      Query.ExecSQL;
+    end;
+  finally
+    Query.Free;
+  end;
+end;
+
+procedure MigrateToVersion3(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
+const
+  COLUMNS: array[0..6] of String = ('CODCONN INTEGER NOT NULL DEFAULT 0', 'SESSION TEXT',
+    { As versões anteriores só registravam execuções sem erro. }
+    'STATUS INTEGER NOT NULL DEFAULT 1', 'DURATIONMS INTEGER NOT NULL DEFAULT -1', 'ROWCOUNT INTEGER NOT NULL DEFAULT -1',
+    'ERRORTEXT TEXT', 'CHANGED INTEGER NOT NULL DEFAULT 0');
+var
+  i: Integer;
+begin
+  for i := Low(COLUMNS) to High(COLUMNS) do
+    aConn.ExecuteDirect('ALTER TABLE HISTORY ADD COLUMN ' + COLUMNS[i], aTrans);
+  { A data passa a ordenar como texto. }
+  aConn.ExecuteDirect('UPDATE HISTORY SET EXECDATE = SUBSTR(EXECDATE, 7, 4) || ''-'' || SUBSTR(EXECDATE, 4, 2) || ''-'' || ' +
+    'SUBSTR(EXECDATE, 1, 2) || SUBSTR(EXECDATE, 11) WHERE EXECDATE LIKE ''__-__-____ %''', aTrans);
+  aConn.ExecuteDirect('UPDATE HISTORY SET CODCONN = COALESCE((SELECT MIN(C.CODCONN) FROM CONNECTION C ' +
+    'WHERE C.NAME = HISTORY.CONNNAME), 0)', aTrans);
+  aConn.ExecuteDirect('CREATE INDEX IXHISTORYCONN ON HISTORY (CODCONN)', aTrans);
+  aConn.ExecuteDirect('CREATE TABLE SAVEDSQL (CODSQL INTEGER PRIMARY KEY AUTOINCREMENT, KIND INTEGER NOT NULL, ' +
+    'NAME TEXT NOT NULL, SCOPE INTEGER NOT NULL DEFAULT 0, ABBREVIATION TEXT, SQLTEXT TEXT NOT NULL)', aTrans);
+  MaskHistory(aConn, aTrans);
+  AddSnippets(aConn, aTrans);
+end;
+
 procedure UpgradeSchema(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
 var
   Version: Integer;
@@ -144,6 +236,8 @@ begin
       MigrateToVersion1(aConn, aTrans);
     if Version < 2 then
       MigrateToVersion2(aConn, aTrans);
+    if Version < 3 then
+      MigrateToVersion3(aConn, aTrans);
     if Version < SCHEMA_VERSION then
       aConn.ExecuteDirect('PRAGMA user_version = ' + IntToStr(SCHEMA_VERSION), aTrans);
     if aTrans.Active then aTrans.Commit;
@@ -162,6 +256,8 @@ begin
     aConn.DatabaseName := aFileName;
     aConn.Transaction := aTrans;
     aConn.Open;
+    { O que for excluído não fica legível no arquivo. }
+    aConn.ExecuteDirect('PRAGMA secure_delete = ON', aTrans);
     UpgradeSchema(aConn, aTrans);
   except
     FreeAndNil(aTrans);

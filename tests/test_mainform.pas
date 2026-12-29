@@ -7,7 +7,7 @@ unit test_mainform;
 interface
 
 uses
-  Classes, fpcunit, testregistry, ExtCtrls, PairSplitter, Controls, udbtypes, ueditortab;
+  Classes, fpcunit, testregistry, ExtCtrls, ComCtrls, PairSplitter, Controls, udbtypes, ueditortab;
 
 type
   TMainFormTest = class(TTestCase)
@@ -16,6 +16,7 @@ type
     FDialogs: Integer;
     FAnswer: Integer;
     FDialogTimer: TTimer;
+    FRunHistory: Boolean;    // responde ao histórico com Executar de novo
     procedure AnswerDialog(Sender: TObject);
     procedure AddConnection(const aName, aGroup: String; aFavorite: Boolean);
     procedure SelectConnection(const aName: String);
@@ -25,6 +26,8 @@ type
     function OpenTab: TEditorTab;
     function Tab: TEditorTab;
     function FirstValue: Integer;
+    { Expande o nó e devolve o filho que começa com aText. }
+    function Child(aNode: TTreeNode; const aText: String): TTreeNode;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -39,6 +42,14 @@ type
     procedure Autocommit;
     procedure ArvoreComGruposEFavoritas;
     procedure RecarregarMantemConexaoAberta;
+    procedure NavegaEGeraScripts;
+    procedure GeraComandosDeAlteracao;
+    procedure RegistraNoHistorico;
+    procedure ReexecutaDoHistorico;
+    procedure ReexecutaPelaJanela;
+    procedure ExpandeSnippet;
+    procedure EditaFavoritas;
+    procedure ExportaPelaAba;
     procedure ReconectaAbaSuspensa;
     procedure FalhaDeConexaoAvisa;
     procedure SalvaEAbreDocumento;
@@ -54,8 +65,8 @@ type
 implementation
 
 uses
-  SysUtils, Forms, Dialogs, ComCtrls, umain, ucreateconn, uconnstore, uinternaldb, utils, upaths, urecovery,
-  usettings, upreferences, utextfile;
+  SysUtils, Forms, Dialogs, umain, ucreateconn, uconnstore, uinternaldb, utils, upaths, urecovery,
+  usettings, upreferences, utextfile, uexport, uexportform, uhistory, uhistorystore, usavedsql, usavedsqlform;
 
 const
   LONG_QUERY = 'with recursive t(n) as (select 1 union all select n + 1 from t where n < %d) select count(*) from t';
@@ -114,6 +125,11 @@ begin
   if Assigned(Screen.ActiveCustomForm) and (fsModal in Screen.ActiveCustomForm.FormState) then
   begin
     Inc(FDialogs);
+    if FRunHistory and (Screen.ActiveCustomForm is TfrmHistory) then
+    begin
+      TfrmHistory(Screen.ActiveCustomForm).btnRunClick(nil);
+      Exit;
+    end;
     Screen.ActiveCustomForm.ModalResult := FAnswer;
   end;
 end;
@@ -144,7 +160,7 @@ var
   i: Integer;
 begin
   for i := 0 to frmMain.tvwConnection.Items.Count - 1 do
-    if Assigned(frmMain.tvwConnection.Items[i].Data) and
+    if (TObject(frmMain.tvwConnection.Items[i].Data) is TConnectionInfo) and
        (TConnectionInfo(frmMain.tvwConnection.Items[i].Data).aName = aName) then
     begin
       frmMain.tvwConnection.Selected := frmMain.tvwConnection.Items[i];
@@ -341,27 +357,96 @@ begin
   AssertEquals('nada foi conectado', 0, GlobalConnManager.Count);
 end;
 
+function TMainFormTest.Child(aNode: TTreeNode; const aText: String): TTreeNode;
+var
+  i: Integer;
+begin
+  aNode.Expand(False);
+  Pump(300);
+  for i := 0 to aNode.Count - 1 do
+    if Pos(aText, aNode.Items[i].Text) = 1 then
+      Exit(aNode.Items[i]);
+  Fail(aText + ' não encontrado em ' + aNode.Text);
+end;
+
 procedure TMainFormTest.RecarregarMantemConexaoAberta;
 begin
   OpenTab;
   Execute('create table visivel (coluna integer)');
   Tab.Commit;
-  frmMain.actRefreshExecute(nil);
-  Pump(500);
   SelectConnection('Teste');
-  AssertEquals(1, frmMain.tvwConnection.Selected.Count);
-  AssertEquals('visivel', frmMain.tvwConnection.Selected.Items[0].Text);
-  frmMain.tvwConnection.Selected.Items[0].Expand(False);
-  Pump(500);
-  AssertTrue(Pos('coluna', frmMain.tvwConnection.Selected.Items[0].Items[0].Text) = 1);
+  AssertEquals('visivel', Child(Child(frmMain.tvwConnection.Selected, 'Tabelas'), 'visivel').Text);
 
   frmMain.LoadConnections;
   SelectConnection('Teste');
-  AssertEquals('as tabelas continuam na árvore', 1, frmMain.tvwConnection.Selected.Count);
+  AssertTrue('os objetos continuam na árvore', frmMain.tvwConnection.Selected.Count > 0);
   AssertTrue(frmMain.actDisconnect.Enabled);
-
-  frmMain.tvwConnection.Selected := frmMain.tvwConnection.Selected.Items[0];
+  frmMain.tvwConnection.Selected := Child(Child(frmMain.tvwConnection.Selected, 'Tabelas'), 'visivel');
   AssertTrue('ações valem para a conexão da tabela', frmMain.actDisconnect.Enabled);
+end;
+
+procedure TMainFormTest.NavegaEGeraScripts;
+var
+  Table: TTreeNode;
+  Tree: TTreeView;
+begin
+  OpenTab;
+  Execute('create table t1 (codigo integer primary key, nome text); create index ix1 on t1 (nome); ' +
+    'create view v1 as select 1 as um;');
+  Tab.Commit;
+  Tree := frmMain.tvwConnection;
+  SelectConnection('Teste');
+  AssertFalse('conexão não tem DDL', frmMain.actGetDDL.Enabled);
+  Child(Tree.Selected, 'Views');
+  Table := Child(Child(Tree.Selected, 'Tabelas'), 't1');
+  AssertEquals('Tabelas (1)', Table.Parent.Text);
+  AssertEquals('nome : TEXT', Child(Child(Table, 'Colunas'), 'nome').Text);
+  Child(Child(Table, 'Índices'), 'ix1');
+  AssertEquals('(vazio)', Child(Child(Table, 'Triggers'), '(').Text);
+
+  Tree.Selected := Table;
+  AssertTrue(frmMain.actGetDDL.Enabled);
+  frmMain.actCopyNameExecute(nil);
+  frmMain.actGenerateSelectExecute(nil);
+  Pump(400);
+  AssertEquals(2, frmMain.PageControl1.PageCount);
+  AssertTrue(Tab.Editor.Text, Pos('FROM "t1";', Tab.Editor.Text) > 0);
+  AssertFalse('texto gerado não pede para salvar', Tab.Modified);
+  frmMain.actGetDDLExecute(nil);
+  Pump(400);
+  AssertTrue(Pos('create table t1', LowerCase(Tab.Editor.Text)) > 0);
+  AssertTrue('inclui os índices', Pos('create index ix1', LowerCase(Tab.Editor.Text)) > 0);
+
+  Tree.Selected := Table;
+  frmMain.actCopyDDLExecute(nil);
+  Pump(400);
+  AssertEquals('copiar não abre aba', 3, frmMain.PageControl1.PageCount);
+  frmMain.PageControl1.ActivePageIndex := 0;
+  Execute('insert into t1 values (7, ''sete'')');
+  Tab.Commit;
+  frmMain.actOpenTableExecute(nil);
+  Pump(900);
+  AssertEquals(4, frmMain.PageControl1.PageCount);
+  AssertEquals('os dados são exibidos', 7, FirstValue);
+
+  { Atualizar relê só a categoria e mantém a árvore aberta. }
+  Execute('create table t2 (x integer)');
+  Tab.Commit;
+  frmMain.actRefreshExecute(nil);
+  Pump(500);
+  SelectConnection('Teste');
+  AssertTrue(Tree.Selected.Expanded);
+  Child(Child(Tree.Selected, 'Tabelas'), 't2');
+
+  { Objeto que sumiu: avisa em vez de abrir uma aba vazia. }
+  Tree.Selected := Child(Child(Tree.Selected, 'Tabelas'), 't2');
+  Execute('drop table t2');
+  Tab.Commit;
+  FDialogs := 0;
+  frmMain.actGetDDLExecute(nil);
+  Pump(700);
+  AssertTrue('o erro deve ser mostrado', FDialogs > 0);
+  AssertEquals(4, frmMain.PageControl1.PageCount);
 end;
 
 procedure TMainFormTest.ReconectaAbaSuspensa;
@@ -569,6 +654,271 @@ begin
   frmCreateConn.FormHide(nil);
   Pump(700);
   AssertEquals(0, FDialogs);
+end;
+
+procedure TMainFormTest.GeraComandosDeAlteracao;
+var
+  Tree: TTreeView;
+  Table: TTreeNode;
+
+  function Generated: String;
+  begin
+    Pump(400);
+    Result := StringReplace(Tab.Editor.Text, LineEnding, ' ', [rfReplaceAll]);
+    Tree.Selected := Table;
+  end;
+
+begin
+  OpenTab;
+  Execute('create table t1 (a integer, b text, c integer generated always as (a * 2), "D e" text, primary key (a, "D e"))');
+  Tab.Commit;
+  Tree := frmMain.tvwConnection;
+  SelectConnection('Teste');
+  Table := Child(Child(Tree.Selected, 'Tabelas'), 't1');
+  Tree.Selected := Table;
+  frmMain.actGenerateInsertExecute(nil);
+  AssertEquals('INSERT INTO "t1" (   "a",   "b",   "D e" ) VALUES (   <a>,   <b>,   <D e> );', TrimRight(Generated));
+  frmMain.actGenerateUpdateExecute(nil);
+  AssertEquals('UPDATE "t1" SET "b" = <b> WHERE "a" = <a>   AND "D e" = <D e>;', TrimRight(Generated));
+  frmMain.actGenerateDeleteExecute(nil);
+  AssertEquals('DELETE FROM "t1" WHERE "a" = <a>   AND "D e" = <D e>;', TrimRight(Generated));
+  frmMain.actExecuteSQLExecute(nil);
+  WaitIdle(Tab);
+  AssertTrue('o modelo não executa sem ser preenchido', Tab.LastEntry.Status = hsError);
+end;
+
+procedure TMainFormTest.RegistraNoHistorico;
+var
+  Found: THistoryEntries;
+  Form: TfrmHistory;
+begin
+  OpenTab;
+  Execute('select 1 -- um' + LineEnding + 'union select 2');
+  Execute('select * from nao_existe');
+  frmMain.Settings.KeepHistory := False;
+  Execute('select 3');
+  frmMain.Settings.KeepHistory := True;
+  Found := LoadHistory(Default(THistoryFilter), 10);
+  AssertEquals(2, Length(Found));
+  AssertTrue(Found[0].Status = hsError);
+  AssertTrue(Pos('nao_existe', Found[0].ErrorText) > 0);
+  AssertTrue(Found[1].Status = hsSuccess);
+  AssertEquals(2, Found[1].Rows);
+  AssertEquals(Tab.Info.aCodConn, Found[1].ConnCode);
+  AssertEquals(Tab.LastEntry.Session, Found[1].Session);
+
+  Form := TfrmHistory.CreateFor(Tab.Info.aCodConn, 'Teste', Tab.LastEntry.Session);
+  try
+    AssertEquals(2, Form.lvwHistory.Items.Count);
+    Form.cbbStatus.ItemIndex := 1;
+    Form.Reload;
+    AssertEquals(1, Form.lvwHistory.Items.Count);
+    AssertEquals('select 1 -- um' + LineEnding + 'union select 2', TrimRight(Form.SelectedText));
+    AssertTrue(Form.btnRun.Enabled);
+    Form.cbbStatus.ItemIndex := 0;
+    Form.edtSearch.Text := 'nada disso';
+    Form.Reload;
+    AssertEquals(0, Form.lvwHistory.Items.Count);
+    AssertFalse(Form.btnInsert.Enabled);
+    Form.edtSearch.Text := '';
+    Form.Reload;
+    { A resposta padrão dos testes é "não". }
+    Form.btnClearClick(nil);
+    AssertEquals(2, Form.lvwHistory.Items.Count);
+    FAnswer := mrYes;
+    Form.btnClearClick(nil);
+    AssertEquals(0, Form.lvwHistory.Items.Count);
+  finally
+    Form.Free;
+  end;
+end;
+
+procedure TMainFormTest.ReexecutaDoHistorico;
+var
+  Item: THistoryEntry;
+begin
+  OpenTab;
+  Execute('create table h (x integer)');
+  Tab.Commit;
+  { Um comando com senha pode ser consultado, mas não executado de novo. }
+  Item := Tab.LastEntry;
+  Item.SQL := 'alter user u identified by s3gredo';
+  AddHistoryEntry(Item);
+  with TfrmHistory.CreateFor(Tab.Info.aCodConn, 'Teste', '') do
+  try
+    lvwHistory.HandleNeeded;
+    AssertFalse(btnRun.Enabled);
+    AssertFalse(btnFavorite.Enabled);
+    AssertFalse('sem aba não há onde inserir', btnInsert.Enabled);
+    lvwHistory.Items[1].Selected := True;
+    AssertTrue(btnRun.Enabled);
+    btnRunClick(nil);
+    AssertTrue(Action = haRun);
+    AssertEquals('create table h (x integer)', TrimRight(SelectedText));
+  finally
+    Free;
+  end;
+end;
+
+procedure TMainFormTest.ReexecutaPelaJanela;
+var
+  Pages: Integer;
+begin
+  OpenTab;
+  Execute('create table h (x integer)');
+  Execute('insert into h values (1)');
+  Tab.Commit;
+  Execute('select count(*) from h');
+  Tab.Commit;
+  { Com a conexão fechada, ela é reaberta. }
+  SelectConnection('Teste');
+  FAnswer := mrYes;
+  frmMain.actDisconnectExecute(nil);
+  Pages := frmMain.PageControl1.PageCount;
+  FRunHistory := True;
+  frmMain.actQueryHistoryExecute(nil);
+  AssertEquals('abre em outra aba', Pages + 1, frmMain.PageControl1.PageCount);
+  WaitIdle(Tab);
+  AssertEquals(1, FirstValue);
+  AssertEquals('select count(*) from h', TrimRight(Tab.Editor.Text));
+
+  { O que altera dados pede confirmação. }
+  Execute('delete from h');
+  Tab.Rollback;
+  Pages := frmMain.PageControl1.PageCount;
+  FAnswer := mrNo;
+  frmMain.actQueryHistoryExecute(nil);
+  AssertEquals(Pages, frmMain.PageControl1.PageCount);
+  FAnswer := mrYes;
+  frmMain.actQueryHistoryExecute(nil);
+  WaitIdle(Tab);
+  AssertEquals(Pages + 1, frmMain.PageControl1.PageCount);
+  AssertTrue(Tab.LastEntry.Status = hsSuccess);
+  AssertEquals(1, Tab.LastEntry.Rows);
+end;
+
+procedure TMainFormTest.ExpandeSnippet;
+var
+  Item: TSavedSQL;
+begin
+  OpenTab;
+  Item := TSavedSQL.Create;
+  try
+    Item.Kind := skSnippet;
+    Item.Name := 'Bloco';
+    Item.Abbreviation := 'blc';
+    Item.SQL := 'case' + LineEnding + '  when ${cursor} then 1' + LineEnding + 'end';
+    SaveSavedSQL(Item);
+  finally
+    Item.Free;
+  end;
+  Tab.Editor.Text := 'select é,' + LineEnding + '  blc from t';
+  Tab.Editor.LogicalCaretXY := Point(6, 2);
+  frmMain.actSnippetsExecute(nil);
+  AssertEquals('select é,' + LineEnding + '  case' + LineEnding + '    when  then 1' + LineEnding + '  end from t',
+    TrimRight(Tab.Editor.Text));
+  AssertEquals(3, Tab.Editor.LogicalCaretXY.Y);
+  AssertEquals(10, Tab.Editor.LogicalCaretXY.X);
+  Tab.Editor.Undo;
+  AssertEquals('desfaz de uma vez', 'select é,' + LineEnding + '  blc from t', TrimRight(Tab.Editor.Text));
+end;
+
+procedure TMainFormTest.EditaFavoritas;
+var
+  Form: TfrmSavedSQL;
+  Scopes: TStringList;
+begin
+  Scopes := TStringList.Create;
+  Scopes.AddObject('Teste', TObject(PtrInt(1)));
+  Form := TfrmSavedSQL.CreateFor(skFavorite, Scopes, 1, True);
+  try
+    AssertEquals(0, Form.List.Items.Count);
+    Form.NameEdit.Text := 'Primeira';
+    Form.TextMemo.Text := 'select 1';
+    { Fechar com alterações pergunta; "sim" salva. }
+    FAnswer := mrYes;
+    AssertTrue(Form.CloseQuery);
+    AssertTrue('deveria perguntar', FDialogs > 0);
+    AssertEquals(1, Form.List.Items.Count);
+    FDialogs := 0;
+    AssertTrue(Form.CloseQuery);
+    AssertEquals('sem alterações não pergunta', 0, FDialogs);
+    Form.InsertButton.Click;
+    AssertTrue(Form.Action = saInsert);
+    AssertEquals('select 1', TrimRight(Form.Current.SQL));
+    AssertEquals(1, Form.Current.Scope);
+  finally
+    Form.Free;
+    Scopes.Free;
+  end;
+end;
+
+procedure TMainFormTest.ExportaPelaAba;
+var
+  Options: TExportOptions;
+  FileName: String;
+  Lines: TStringList;
+  Form: TfrmExport;
+
+  procedure Export(aAll: Boolean);
+  begin
+    Tab.ExportResult(Tab.ActiveResult, CreateExporter(FileName, Options), aAll);
+    WaitIdle(Tab);
+    Lines.LoadFromFile(FileName);
+  end;
+
+begin
+  FileName := FDir + 'exportado.csv';
+  Options := DefaultExportOptions;
+  Options.Mark := False;
+  frmMain.Settings.MaxRows := 100;
+  OpenTab;
+  AssertFalse(frmMain.actExport.Enabled);
+  Execute('with recursive n(x) as (select 1 union all select x + 1 from n where x < 5000) select x from n');
+  AssertTrue(frmMain.actExport.Enabled);
+  AssertTrue(Tab.ActiveResult.Truncated);
+  Lines := TStringList.Create;
+  try
+    Tab.ActiveResult.Data.RecNo := 40;
+    Export(False);
+    AssertEquals(101, Lines.Count);
+    AssertEquals('100', Lines[100]);
+    AssertEquals('a posição na grade não muda', 40, Tab.ActiveResult.Data.RecNo);
+    Export(True);
+    AssertEquals('todas, sem carregá-las', 5001, Lines.Count);
+    AssertEquals(100, Tab.ActiveResult.Data.RecordCount);
+    AssertTrue(Tab.Messages.Text, Pos('5000 linha(s) exportada(s)', Tab.Messages.Text) > 0);
+    AssertEquals('exportar não entra no histórico', 1, Length(LoadHistory(Default(THistoryFilter), 10)));
+
+    { Cancelar no meio preserva o arquivo anterior. }
+    Execute(Format(LONG_QUERY, [100]));
+    Execute('with recursive n(x) as (select 1 union all select x + 1 from n where x < 200000000) select x from n');
+    Tab.ExportResult(Tab.ActiveResult, CreateExporter(FileName, Options), True);
+    Pump(300);
+    AssertTrue(Tab.Running);
+    Tab.Cancel;
+    WaitIdle(Tab);
+    AssertTrue(Tab.Messages.Text, Pos('Exportação cancelada', Tab.Messages.Text) > 0);
+    Lines.LoadFromFile(FileName);
+    AssertEquals(5001, Lines.Count);
+    AssertFalse('restou arquivo temporário', FileExists(FileName + '.1.part'));
+  finally
+    Lines.Free;
+    DeleteFile(FileName);
+  end;
+
+  Form := TfrmExport.CreateFor(Options, 100, True, False);
+  try
+    AssertFalse('sem poder refazer, só as carregadas', Form.AllRows);
+    Form.FormatBox.ItemIndex := Ord(efSQL);
+    Form.FormatBox.OnChange(nil);
+    AssertTrue(Form.TableEdit.Enabled);
+    AssertFalse(Form.SeparatorBox.Enabled);
+    Form.ReadOptions(Options);
+    AssertTrue(Options.Format = efSQL);
+  finally
+    Form.Free;
+  end;
 end;
 
 procedure TMainFormTest.PreferenciasRecusamAtalhoRepetido;

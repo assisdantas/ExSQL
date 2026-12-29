@@ -8,7 +8,7 @@ uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Spin, ComCtrls, ActnList, usettings;
 
 type
-  { Preferências de execução e atalhos. }
+  { Preferências de execução, histórico e atalhos. }
   TfrmPreferences = class(TForm)
   private
     FSettings: TSettings;
@@ -16,6 +16,8 @@ type
     FDefaults: TStrings;
     FMaxRows: TSpinEdit;
     FAutoCommit: TCheckBox;
+    FKeepHistory: TCheckBox;
+    FHistoryDays: TSpinEdit;
     FList: TListView;
     FKey: TEdit;
     procedure ListSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
@@ -31,6 +33,7 @@ type
     constructor CreateFor(aSettings: TSettings; aActions: TActionList; aDefaults: TStrings);
     { Grava em aSettings; devolve False se houver atalho repetido. }
     function Apply: Boolean;
+    property HistoryDays: TSpinEdit read FHistoryDays;
     property List: TListView read FList;
     property KeyEdit: TEdit read FKey;
   end;
@@ -76,7 +79,7 @@ begin
   Caption := 'Preferências';
   BorderStyle := bsDialog;
   Position := poMainFormCenter;
-  SetBounds(0, 0, 460, 470);
+  SetBounds(0, 0, 460, 528);
 
   AddLabel('Linhas carregadas por resultado (0 = todas)', 12, 15);
   FMaxRows := TSpinEdit.Create(Self);
@@ -91,10 +94,23 @@ begin
   FAutoCommit.Caption := 'Ativar autocommit nas novas abas';
   FAutoCommit.Checked := FSettings.AutoCommit;
 
-  AddLabel('Atalhos', 12, 74);
+  FKeepHistory := TCheckBox.Create(Self);
+  FKeepHistory.Parent := Self;
+  FKeepHistory.SetBounds(12, 70, 400, 19);
+  FKeepHistory.Caption := 'Registrar as execuções no histórico';
+  FKeepHistory.Checked := FSettings.KeepHistory;
+  AddLabel('Excluir do histórico após (dias; 0 = nunca)', 12, 101);
+  FHistoryDays := TSpinEdit.Create(Self);
+  FHistoryDays.Parent := Self;
+  FHistoryDays.SetBounds(340, 97, 108, 23);
+  FHistoryDays.MaxValue := 36500;
+  FHistoryDays.Increment := 30;
+  FHistoryDays.Value := FSettings.HistoryDays;
+
+  AddLabel('Atalhos', 12, 132);
   FList := TListView.Create(Self);
   FList.Parent := Self;
-  FList.SetBounds(12, 94, 436, 288);
+  FList.SetBounds(12, 152, 436, 288);
   FList.ViewStyle := vsReport;
   FList.ReadOnly := True;
   FList.RowSelect := True;
@@ -113,17 +129,17 @@ begin
     Item.Data := Current;
   end;
 
-  AddLabel('Pressione o novo atalho:', 12, 396).Width := 150;
+  AddLabel('Pressione o novo atalho:', 12, 454).Width := 150;
   FKey := TEdit.Create(Self);
   FKey.Parent := Self;
-  FKey.SetBounds(170, 392, 120, 23);
+  FKey.SetBounds(170, 450, 120, 23);
   FKey.OnKeyDown := @KeyDownCapture;
   FKey.OnKeyPress := @KeyPressBlock;
   FKey.Enabled := False;
-  AddButton('Limpar', 298, 391, 65, @ClearClick);
-  AddButton('Restaurar', 368, 391, 80, @ResetClick);
-  AddButton('Salvar', 290, 433, 75, @SaveClick);
-  AddButton('Cancelar', 373, 433, 75, nil).ModalResult := mrCancel;
+  AddButton('Limpar', 298, 449, 65, @ClearClick);
+  AddButton('Restaurar', 368, 449, 80, @ResetClick);
+  AddButton('Salvar', 290, 491, 75, @SaveClick);
+  AddButton('Cancelar', 373, 491, 75, nil).ModalResult := mrCancel;
 end;
 
 procedure TfrmPreferences.ListSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
@@ -196,6 +212,8 @@ begin
   if not Result then Exit;
   FSettings.MaxRows := FMaxRows.Value;
   FSettings.AutoCommit := FAutoCommit.Checked;
+  FSettings.KeepHistory := FKeepHistory.Checked;
+  FSettings.HistoryDays := FHistoryDays.Value;
   FSettings.ClearShortCuts;
   for i := 0 to FList.Items.Count - 1 do
   begin

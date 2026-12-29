@@ -45,6 +45,7 @@ begin
   { Executar funções e procedimentos básicos }
   CreateMainConnection;
   frmMain.LoadConnections;
+  frmMain.PurgeOldHistory;
   LoadDatabaseTypes(frmCreateConn.cbbType);
 
   SplashScreen.Refresh;

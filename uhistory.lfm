@@ -1,53 +1,194 @@
 object frmHistory: TfrmHistory
-  Left = 350
-  Height = 420
-  Top = 180
-  Width = 640
-  BorderIcons = [biSystemMenu]
-  BorderStyle = bsSizeable
-  Caption = 'Histórico de consultas'
-  ClientHeight = 420
-  ClientWidth = 640
-  Position = poScreenCenter
-  object lblHint: TLabel
+  Left = 300
+  Height = 560
+  Top = 140
+  Width = 860
+  BorderIcons = [biSystemMenu, biMaximize]
+  Caption = 'Histórico de execuções'
+  ClientHeight = 560
+  ClientWidth = 860
+  Constraints.MinHeight = 420
+  Constraints.MinWidth = 780
+  Position = poMainFormCenter
+  object edtSearch: TEdit
     Left = 8
-    Height = 15
+    Height = 23
     Top = 8
-    Width = 400
-    Caption = 'Selecione uma consulta e clique em Inserir (ou dê duplo clique).'
-  end
-  object lbxHistory: TListBox
-    Left = 8
-    Height = 360
-    Top = 28
-    Width = 624
-    Anchors = [akTop, akLeft, akRight, akBottom]
-    ItemHeight = 0
-    OnDblClick = lbxHistoryDblClick
-    ScrollWidth = 624
+    Width = 420
+    Anchors = [akTop, akLeft, akRight]
+    OnChange = edtSearchChange
     TabOrder = 0
-    TopIndex = -1
+    TextHint = 'Pesquisar no texto'
   end
-  object btnInsert: TBitBtn
-    Left = 456
-    Height = 30
-    Top = 396
-    Width = 85
-    Anchors = [akRight, akBottom]
-    Caption = 'Inserir'
-    Kind = bkOK
-    ModalResult = 1
+  object cbbScope: TComboBox
+    Left = 436
+    Height = 23
+    Top = 8
+    Width = 250
+    Anchors = [akTop, akRight]
+    ItemHeight = 15
+    OnChange = FilterChange
+    Style = csDropDownList
     TabOrder = 1
   end
-  object btnCancel: TBitBtn
-    Left = 550
-    Height = 30
-    Top = 396
-    Width = 85
-    Anchors = [akRight, akBottom]
-    Caption = 'Cancelar'
-    Kind = bkCancel
-    ModalResult = 2
+  object cbbStatus: TComboBox
+    Left = 694
+    Height = 23
+    Top = 8
+    Width = 158
+    Anchors = [akTop, akRight]
+    ItemHeight = 15
+    ItemIndex = 0
+    Items.Strings = (
+      'Qualquer resultado'
+      'Sucesso'
+      'Erro'
+      'Cancelada'
+    )
+    OnChange = FilterChange
+    Style = csDropDownList
     TabOrder = 2
+    Text = 'Qualquer resultado'
+  end
+  object lvwHistory: TListView
+    Left = 8
+    Height = 290
+    Top = 40
+    Width = 844
+    Anchors = [akTop, akLeft, akRight]
+    Columns = <
+      item
+        Caption = 'Data e hora'
+        Width = 135
+      end
+      item
+        Caption = 'Resultado'
+        Width = 80
+      end
+      item
+        Alignment = taRightJustify
+        Caption = 'Tempo'
+        Width = 80
+      end
+      item
+        Alignment = taRightJustify
+        Caption = 'Linhas'
+        Width = 70
+      end
+      item
+        Caption = 'Conexão'
+        Width = 130
+      end
+      item
+        Caption = 'SQL'
+        Width = 320
+      end>
+    HideSelection = False
+    ReadOnly = True
+    RowSelect = True
+    TabOrder = 3
+    ViewStyle = vsReport
+    OnDblClick = lvwHistoryDblClick
+    OnSelectItem = lvwHistorySelectItem
+  end
+  object mmoSQL: TMemo
+    Left = 8
+    Height = 150
+    Top = 338
+    Width = 844
+    Anchors = [akTop, akLeft, akRight, akBottom]
+    Font.Name = 'Courier New'
+    ParentFont = False
+    ReadOnly = True
+    ScrollBars = ssAutoBoth
+    TabOrder = 4
+    WordWrap = False
+  end
+  object lblInfo: TLabel
+    Left = 8
+    Height = 15
+    Top = 496
+    Width = 844
+    Anchors = [akLeft, akRight, akBottom]
+    AutoSize = False
+    ShowAccelChar = False
+  end
+  object btnInsert: TButton
+    Left = 8
+    Height = 27
+    Top = 524
+    Width = 120
+    Anchors = [akLeft, akBottom]
+    Caption = '&Inserir no editor'
+    OnClick = btnInsertClick
+    TabOrder = 5
+  end
+  object btnRun: TButton
+    Left = 134
+    Height = 27
+    Top = 524
+    Width = 120
+    Anchors = [akLeft, akBottom]
+    Caption = '&Executar de novo'
+    OnClick = btnRunClick
+    TabOrder = 6
+  end
+  object btnCopy: TButton
+    Left = 260
+    Height = 27
+    Top = 524
+    Width = 80
+    Anchors = [akLeft, akBottom]
+    Caption = '&Copiar'
+    OnClick = btnCopyClick
+    TabOrder = 7
+  end
+  object btnFavorite: TButton
+    Left = 346
+    Height = 27
+    Top = 524
+    Width = 95
+    Anchors = [akLeft, akBottom]
+    Caption = '&Favoritar...'
+    OnClick = btnFavoriteClick
+    TabOrder = 8
+  end
+  object btnDelete: TButton
+    Left = 447
+    Height = 27
+    Top = 524
+    Width = 80
+    Anchors = [akLeft, akBottom]
+    Caption = 'E&xcluir'
+    OnClick = btnDeleteClick
+    TabOrder = 9
+  end
+  object btnClear: TButton
+    Left = 533
+    Height = 27
+    Top = 524
+    Width = 80
+    Anchors = [akLeft, akBottom]
+    Caption = '&Limpar...'
+    OnClick = btnClearClick
+    TabOrder = 10
+  end
+  object btnClose: TButton
+    Left = 772
+    Height = 27
+    Top = 524
+    Width = 80
+    Anchors = [akRight, akBottom]
+    Cancel = True
+    Caption = 'Fechar'
+    ModalResult = 2
+    TabOrder = 11
+  end
+  object tmrSearch: TTimer
+    Enabled = False
+    Interval = 300
+    OnTimer = FilterChange
+    Left = 760
+    Top = 72
   end
 end

@@ -157,6 +157,14 @@ begin
   try
     Query.ParamByName('CODCONN').AsInteger := aCodConn;
     ExecAndCommit(Query);
+    { O código pode ser reaproveitado: o histórico e as favoritas ficam, mas não
+      passam para a próxima conexão que o receber. }
+    Query.SQL.Text := 'UPDATE HISTORY SET CODCONN = 0 WHERE CODCONN = :CODCONN';
+    Query.ParamByName('CODCONN').AsInteger := aCodConn;
+    ExecAndCommit(Query);
+    Query.SQL.Text := 'UPDATE SAVEDSQL SET SCOPE = 0 WHERE KIND = 1 AND SCOPE = :CODCONN';
+    Query.ParamByName('CODCONN').AsInteger := aCodConn;
+    ExecAndCommit(Query);
   finally
     Query.Free;
   end;

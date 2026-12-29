@@ -35,14 +35,24 @@ const
     a que acompanha o ExSQL; o ODBC usa o gerenciador do sistema. }
   DB_WITH_CLIENT_LIBRARY = [dbMSSQL, dbFirebird, dbPostgres, dbMySQL, dbMariaDB, dbOracle];
 
+const
+  DB_TYPE_NAMES: array[TDBType] of String = ('', 'SQL Server', 'Firebird', 'PostgreSQL', 'MySQL', 'MariaDB', 'SQLite', 'Oracle', 'ODBC');
+
+function DBTypeOf(aCodType: Integer): TDBType;
+
 implementation
 
-function TConnectionInfo.DBType: TDBType;
+function DBTypeOf(aCodType: Integer): TDBType;
 begin
   if (aCodType >= Ord(dbMSSQL)) and (aCodType <= Ord(dbODBC)) then
     Result := TDBType(aCodType)
   else
     Result := dbUnknown;
+end;
+
+function TConnectionInfo.DBType: TDBType;
+begin
+  Result := DBTypeOf(aCodType);
 end;
 
 function TConnectionInfo.Clone: TConnectionInfo;

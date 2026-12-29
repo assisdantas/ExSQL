@@ -17,7 +17,7 @@ procedure BuildCompletion(const aText: String; aStart: Integer; const aPrefix: S
 implementation
 
 uses
-  SysUtils, StrUtils, usqltext, uconnfactory;
+  SysUtils, StrUtils, Contnrs, usqltext, uconnfactory, ucatalog;
 
 { Delimita só os nomes que o banco não aceitaria como foram escritos. }
 function DisplayName(aType: TDBType; const aName: String): String;
@@ -65,27 +65,60 @@ var
       Found.Add(aName);
   end;
 
-  procedure AddColumns(const aTable: String);
+  procedure AddItems(aKind: TCatalogKind; const aSchema, aParent: String);
   var
-    Columns: TStrings;
+    List: TObjectList;
     j: Integer;
   begin
-    if (aTable = '') or not Assigned(aService) then Exit;
-    Columns := aService.Columns(aTable);
-    if not Assigned(Columns) then
-      aService.RequestColumns(aTable)
+    if not Assigned(aService) then Exit;
+    List := aService.Items(aKind, aSchema, aParent);
+    if not Assigned(List) then
+      aService.Request(aKind, aSchema, aParent)
     else
-      for j := 0 to Columns.Count - 1 do
-        Add(Columns.Names[j], True);
+      for j := 0 to List.Count - 1 do
+        Add(TCatalogItem(List[j]).Name, True);
   end;
 
-  procedure AddTables;
-  var
-    j: Integer;
+  { aRelation no formato schema#31tabela. }
+  procedure AddColumns(const aRelation: String);
   begin
-    if Assigned(aService) then
-      for j := 0 to aService.Tables.Count - 1 do
-        Add(aService.Tables[j], True);
+    AddItems(ckColumn, Copy(aRelation, 1, Pos(#31, aRelation) - 1), Copy(aRelation, Pos(#31, aRelation) + 1, MaxInt));
+  end;
+
+  procedure AddRelations(const aSchema: String);
+  begin
+    AddItems(ckRelation, aSchema, '');
+  end;
+
+  procedure AddDefaultRelations;
+  begin
+    if Assigned(aService) then AddRelations(aService.DefaultSchema);
+  end;
+
+  procedure AddSchemas;
+  begin
+    if Assigned(aService) and HasSchemas(aType) then AddItems(ckSchema, '', '');
+  end;
+
+  function RelationKey(const aSchema, aName: String): String;
+  var
+    Item: TCatalogItem;
+    Schema: String;
+  begin
+    Result := '';
+    if not Assigned(aService) then Exit;
+    Schema := '';
+    if aSchema <> '' then
+    begin
+      Schema := aService.FindSchema(aSchema);
+      if Schema = '' then Exit;
+      { Outros schemas são lidos só quando citados. }
+      aService.Request(ckRelation, Schema, '');
+    end;
+    Item := aService.FindRelation(Schema, aName);
+    if Assigned(Item) then
+      { O separador precisa existir mesmo sem schema. }
+      Result := Item.Schema + #31 + Item.Name;
   end;
 
   { Reconhece "tabela", "schema.tabela" e um apelido opcional após FROM, JOIN,
@@ -94,7 +127,7 @@ var
   var
     j: Integer;
     InFrom: Boolean;
-    Name, Table: String;
+    Name, Schema, Table: String;
   begin
     if not Assigned(aService) then Exit;
     InFrom := False;
@@ -115,13 +148,15 @@ var
       end;
       Inc(j);
       if not (Tokens[j].Kind in [tkWord, tkQuoted]) then Continue;
+      Schema := '';
       Name := Unquote(Tokens[j].Text);
       while (j + 2 <= High(Tokens)) and (Tokens[j + 1].Text = '.') do
       begin
         Inc(j, 2);
+        Schema := Name;
         Name := Unquote(Tokens[j].Text);
       end;
-      Table := aService.FindTable(Name);
+      Table := RelationKey(Schema, Name);
       if Table = '' then Continue;
       Aliases.Values[UpperCase(Name)] := Table;
       if (j < High(Tokens)) and (Tokens[j + 1].Text = 'AS') then Inc(j);
@@ -170,19 +205,22 @@ begin
       Qualifier := Unquote(Tokens[Last - 1].Text);
       if Aliases.IndexOfName(UpperCase(Qualifier)) >= 0 then
         AddColumns(Aliases.Values[UpperCase(Qualifier)])
-      else if Assigned(aService) and (aService.FindTable(Qualifier) <> '') then
-        AddColumns(aService.FindTable(Qualifier))
-      else
-        AddTables; // pode ser um schema
+      else if RelationKey('', Qualifier) <> '' then
+        AddColumns(RelationKey('', Qualifier))
+      else if Assigned(aService) and (aService.FindSchema(Qualifier) <> '') then
+        AddRelations(aService.FindSchema(Qualifier));
     end
     else if (Last >= 0) and (Tokens[Last].Kind = tkWord) and
       AnsiMatchStr(Tokens[Last].Text, ['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE']) then
-      AddTables
+    begin
+      AddDefaultRelations;
+      AddSchemas;
+    end
     else
     begin
       for i := 0 to aKeywords.Count - 1 do
         Add(aKeywords[i], False);
-      AddTables;
+      AddDefaultRelations;
       for i := 0 to Aliases.Count - 1 do
         AddColumns(Aliases.ValueFromIndex[i]);
     end;

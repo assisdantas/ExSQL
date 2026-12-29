@@ -1,6 +1,6 @@
 # Matriz de funcionalidades
 
-Situação após a Fase 4. "Testado" inclui os testes automatizados.
+Situação após a Fase 6. "Testado" inclui os testes automatizados.
 
 | Estado | Significado |
 |---|---|
@@ -39,9 +39,14 @@ Os conectores validados estão em [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
 | Funcionalidade | Estado | Observação |
 |---|---|---|
 | Listar tabelas, colunas e tipos | Testado | Em segundo plano, com cache; "Atualizar objetos" recarrega |
-| Tabelas de outros schemas | Parcial | O nome não inclui o schema, D15 |
-| Schemas, views, índices, chaves, procedures e demais objetos | Ausente | |
-| Gerar SELECT, copiar nome e obter DDL | Ausente | |
+| Schemas, views, chaves, índices, regras, rotinas, triggers, sequências e packages | Testado | Lidos ao expandir. Objetos por banco em [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md) |
+| Usuários e permissões | Testado | Sem permissão, a árvore mostra o motivo |
+| Abrir tabela e gerar SELECT | Testado | Inclui o schema quando não é o padrão da conexão |
+| Obter e copiar DDL | Testado | Abre em uma aba nova, sem executar |
+| Gerar INSERT, UPDATE e DELETE | Testado | Só tabelas. `<coluna>` marca cada valor a preencher; não testado no Oracle |
+| Copiar nome | Implementado | Delimitado conforme o banco |
+| Oracle | Parcial | Leitura e DDL validados no 19c; falta recriar os objetos pelo DDL |
+| SQL Server | Testado | Validado no 2022, inclusive a recriação dos objetos pelo DDL |
 
 ## Editor
 
@@ -49,7 +54,7 @@ Os conectores validados estão em [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
 |---|---|---|
 | Várias abas | Testado | Uma sessão no banco por aba |
 | Realce de sintaxe | Implementado | Dialeto conforme o banco; ODBC usa o padrão |
-| Autocompletar | Testado | Tabelas, colunas e apelidos do comando atual |
+| Autocompletar | Testado | Schemas, tabelas, views, colunas e apelidos do comando atual |
 | Seleção automática de bloco | Testado | |
 | Abrir e salvar arquivo | Testado | Um arquivo por aba; preserva codificação e quebras de linha |
 | Aviso de texto não salvo | Testado | Ao fechar a aba ou o aplicativo |
@@ -60,6 +65,8 @@ Os conectores validados estão em [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
 | Comentar e descomentar | Testado | |
 | Recuo | Implementado | |
 | Atalhos configuráveis | Testado | Em Editar > Preferências |
+| Snippets | Testado | Ctrl+J expande a abreviação antes do cursor ou abre a lista |
+| Consultas favoritas | Testado | Ctrl+D salva; Ctrl+Shift+B abre a lista |
 | Trocar fonte | Implementado | Mantida após fechar |
 
 ## Execução e transações
@@ -84,17 +91,18 @@ Os conectores validados estão em [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
 | Grade de resultados | Testado | Somente leitura; continua disponível após o Commit |
 | Limite de linhas | Testado | 1.000 por padrão; "Carregar todas" refaz a consulta |
 | Ordenar por coluna | Testado | Refaz a consulta; com LIMIT, muda quais linhas aparecem |
-| Exportar CSV | Parcial | Bloqueia a tela em resultados grandes; avisa se o resultado está limitado |
-| JSON, XLSX, HTML, XML e SQL INSERT | Ausente | |
+| Exportar CSV, JSON, XLSX, HTML e XML | Testado | Ctrl+E; linhas carregadas ou todas, com cancelamento |
+| Exportar SQL INSERT | Testado | Reimportado em cada banco, exceto no Oracle |
 | Filtrar e pesquisar no resultado | Ausente | |
-| Histórico por conexão | Com defeito | D16; só registra sucesso |
-| Pesquisa, favoritos, limpeza e retenção | Ausente | |
+| Histórico por aba e por conexão | Testado | Ctrl+Shift+H; texto original, resultado, tempo e linhas; senhas ocultas |
+| Pesquisar, executar de novo, favoritar e limpar | Testado | Pede confirmação antes de repetir o que altera dados |
+| Retenção | Testado | Em dias, nas preferências; por padrão nada é excluído |
 
 ## Segurança, testes e distribuição
 
 | Funcionalidade | Estado | Observação |
 |---|---|---|
 | Proteção de senhas | Testado | DPAPI; somente Windows |
-| Testes automatizados | Testado | 77 locais e mais 9 por servidor configurado |
+| Testes automatizados | Testado | 107 locais, mais 16 por servidor configurado; 17 no SQL Server; 10 no ODBC; 9 no Oracle |
 | Integração contínua | Ausente | |
 | Instalador e pacotes | Ausente | |

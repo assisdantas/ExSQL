@@ -21,6 +21,8 @@ type
     FontSize: Integer;          // 0 = padrão do editor
     MaxRows: Integer;           // linhas carregadas por resultado; 0 = todas
     AutoCommit: Boolean;        // valor inicial das novas abas
+    KeepHistory: Boolean;       // registrar as execuções
+    HistoryDays: Integer;       // exclui o que for mais antigo; 0 = nunca
     constructor Create;
     destructor Destroy; override;
     procedure Load(const aFileName: String);
@@ -40,6 +42,7 @@ begin
   inherited Create;
   FShortCuts := TStringList.Create;
   MaxRows := DEFAULT_MAX_ROWS;
+  KeepHistory := True;
 end;
 
 destructor TSettings.Destroy;
@@ -59,6 +62,9 @@ begin
     MaxRows := Ini.ReadInteger('Execution', 'MaxRows', DEFAULT_MAX_ROWS);
     if MaxRows < 0 then MaxRows := DEFAULT_MAX_ROWS;
     AutoCommit := Ini.ReadBool('Execution', 'AutoCommit', False);
+    KeepHistory := Ini.ReadBool('History', 'Keep', True);
+    HistoryDays := Ini.ReadInteger('History', 'Days', 0);
+    if HistoryDays < 0 then HistoryDays := 0;
     FShortCuts.Clear;
     Ini.ReadSectionValues('ShortCuts', FShortCuts);
   finally
@@ -77,6 +83,8 @@ begin
     Ini.WriteInteger('Editor', 'FontSize', FontSize);
     Ini.WriteInteger('Execution', 'MaxRows', MaxRows);
     Ini.WriteBool('Execution', 'AutoCommit', AutoCommit);
+    Ini.WriteBool('History', 'Keep', KeepHistory);
+    Ini.WriteInteger('History', 'Days', HistoryDays);
     Ini.EraseSection('ShortCuts');
     for i := 0 to FShortCuts.Count - 1 do
       Ini.WriteString('ShortCuts', FShortCuts.Names[i], FShortCuts.ValueFromIndex[i]);

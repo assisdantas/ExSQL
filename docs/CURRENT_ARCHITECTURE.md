@@ -14,15 +14,23 @@ Aplicação LCL de processo único. Os serviços não dependem de formulários.
 | `src/infrastructure/ucredentials` | Proteção de senhas pelo sistema operacional |
 | `src/infrastructure/ulegacycipher` | Leitura de senhas antigas, só para migração |
 | `src/infrastructure/uconnstore`, `uhistorystore` | Conexões cadastradas e histórico |
+| `src/infrastructure/usavedsql` | Consultas favoritas e snippets |
+| `src/infrastructure/uoracleconn` | Driver Oracle da SQLDB: textos em UTF-8, tipos adicionais e leitura em lotes |
+| `src/infrastructure/umssqlconn` | Driver SQL Server da SQLDB: XML, tipos do CLR e decimais sem arredondamento |
 | `src/infrastructure/utextfile` | Arquivos de texto, com codificação preservada |
 | `src/infrastructure/urecovery` | Cópias de documentos não salvos |
 | `src/services/usqltext` | Análise léxica, divisão e classificação de SQL |
 | `src/services/usqlformat`, `ucompletion` | Formatação e autocompletar |
 | `src/services/udbsession` | Sessão de uma aba: conexão, transação e cancelamento |
 | `src/services/uqueryexec` | Execução de instruções e thread |
-| `src/services/umetadata` | Conexões abertas e metadados em segundo plano |
+| `src/services/uexport` | Exportação para arquivo, linha a linha |
+| `src/services/usnippets` | Campos e recuo de um snippet |
+| `src/services/usqlsecrets` | Oculta senhas em um texto SQL |
+| `src/services/ucatalog` | Consultas ao catálogo, DDL e modelos de SELECT, INSERT, UPDATE e DELETE de cada banco |
+| `src/services/umetadata` | Conexões abertas; lê o catálogo em segundo plano e guarda em cache |
 | `src/ui/ueditortab` | Aba do editor: documento, execução e resultados |
-| `src/ui/upreferences` | Tela de preferências |
+| `src/ui/uexplorer` | Nós da árvore abaixo de uma conexão |
+| `src/ui/upreferences`, `uexportform`, `usavedsqlform` | Preferências, exportação, favoritas e snippets |
 | `src/ui/ublockselector` | Seleção automática do bloco SQL |
 | `uconnfactory` | Configura cada driver e carrega a biblioteca cliente |
 | `umain`, `ucreateconn`, `uhistory`, `uabout`, `usplash` | Telas |
@@ -40,7 +48,9 @@ Se o banco interno não abrir, o aplicativo mostra o erro e encerra.
 
 Na primeira abertura, se não houver banco na pasta do usuário, o aplicativo copia `data\connections.db` da pasta do executável, protege as senhas novamente e só então grava o arquivo definitivo. **O arquivo antigo não é alterado nem apagado**, e continua com as senhas no formato antigo.
 
-A versão do esquema fica em `PRAGMA user_version`. Alterações e novo número de versão são confirmados na mesma transação.
+A versão do esquema fica em `PRAGMA user_version`. Alterações e novo número de versão são confirmados na mesma transação. Uma versão anterior do ExSQL não abre um banco já atualizado.
+
+A versão 3 ampliou o histórico, criou as consultas salvas e **retirou as senhas** que o histórico antigo guardava. Essa retirada não pode ser desfeita.
 
 ## Conexões
 
@@ -53,7 +63,7 @@ Cada conexão aberta usa, no servidor:
 
 | Tipo | Classe SQLDB | Porta |
 |---|---|---|
-| SQL Server | `TMSSQLConnection` | Em `HostName` |
+| SQL Server | `TMSSQLTypedConnection` | Em `HostName` |
 | Firebird | `TIBConnection` | `Port` |
 | PostgreSQL | `TPQConnection` | Em `Params` |
 | MySQL e MariaDB | `TMySQL80Connection` | `Port` |
@@ -70,7 +80,7 @@ Cada conexão aberta usa, no servidor:
 1. `TEditorTab.ExecuteText` divide o texto em instruções e cria `TSQLExecThread`.
 2. A thread conecta a sessão, se necessário, e chama `RunStatements`.
 3. Cada resultado é copiado para um `TBufDataset`, até o limite de linhas. Por isso ele não depende da transação.
-4. `ThreadDone`, na thread principal, mostra resultados e mensagens; `umain` grava o histórico.
+4. `ThreadDone`, na thread principal, mostra resultados e mensagens; `umain` grava o histórico, também de erros e cancelamentos.
 
 O cancelamento usa o recurso de cada driver, em `TCancelThread`. Quando não há recurso ou ele não surte efeito, o usuário pode abandonar a execução: a thread fica dona da sessão antiga até o banco responder, e a aba recebe uma sessão nova.
 
@@ -83,13 +93,28 @@ Um comando só é considerado leitura quando isso é seguro. Na dúvida, como em
 
 Se um comando isolado falhar sem trabalho anterior, a transação é encerrada. Se já houver trabalho, ou se for um script, ela continua aberta para o usuário decidir. No PostgreSQL, após um erro, o servidor exige Rollback antes de aceitar outros comandos.
 
-Exportação CSV e gravação do histórico rodam na thread principal.
+A gravação do histórico roda na thread principal.
+
+## Exportação
+
+`RunStatement` pode entregar as linhas a um `TRowSink`, em vez de guardá-las na memória. `TFileExporter` é a implementação que grava arquivos.
+
+- **Todas as linhas:** a consulta é refeita na thread da aba e gravada à medida que chega.
+- **Linhas já carregadas:** saem da grade, na thread principal, que continua atendendo a tela.
+
+A gravação usa um arquivo temporário ao lado do destino. Só no fim ele recebe o nome escolhido, então cancelar ou falhar preserva o arquivo que já existia.
+
+## Histórico
+
+O texto é gravado como foi escrito, até 1 MB. `MaskSecrets` troca senhas por `***` antes da gravação. Um texto mascarado ou cortado pode ser consultado e inserido no editor, mas não executado de novo nem salvo como favorito.
+
+O reconhecimento de senhas é por padrões conhecidos, como `IDENTIFIED BY`, `PASSWORD` e colunas com nome de senha. **Uma senha em outro formato é gravada.** O registro pode ser desativado nas preferências.
 
 ## Dados locais
 
 | Dado | Arquivo |
 |---|---|
-| Conexões e histórico | `connections.db` |
+| Conexões, histórico, favoritas e snippets | `connections.db` |
 | Posição da janela | `layout.ini` |
 | Preferências e atalhos | `settings.ini` |
 | Documentos não salvos | `recovery\` |
@@ -99,5 +124,4 @@ Ficam em `%LOCALAPPDATA%\ExSQL`. A variável `EXSQL_DATA_DIR` permite usar outra
 
 ## Direção proposta
 
-- Mover a exportação para um serviço que leia o resultado em sequência: Fase 6.
 - Criar interfaces somente quando houver mais de uma implementação ou necessidade de teste isolado.

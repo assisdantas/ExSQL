@@ -175,6 +175,11 @@ begin
     if DBType = dbSQLite3 then
       { Aguarda bloqueios curtos de outras abas em vez de falhar na hora. }
       FConnection.ExecuteDirect('PRAGMA busy_timeout = 5000');
+    if DBType = dbMSSQL then
+      { A dblib deixa desligadas opções que os demais clientes ligam. Sem elas, o
+        SQL Server recusa XML, índices filtrados e colunas calculadas. }
+      FConnection.ExecuteDirect('SET ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, CONCAT_NULL_YIELDS_NULL, ' +
+        'ANSI_NULL_DFLT_ON ON');
     PrepareCancel;
     if FTransaction.Active then FTransaction.Rollback;
   except

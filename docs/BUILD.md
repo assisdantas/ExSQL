@@ -34,4 +34,6 @@ Os testes de servidores só rodam para as variáveis definidas:
 | `EXSQL_TEST_MSSQL`, `EXSQL_TEST_ORACLE` | SQL Server e Oracle |
 | `EXSQL_TEST_ODBC` | ODBC |
 
-O valor tem o formato `servidor|porta|banco|usuário|senha|biblioteca`. **Use apenas bancos de teste:** os testes criam e apagam tabelas.
+O valor tem o formato `servidor|porta|banco|usuário|senha|biblioteca`. **Use apenas bancos de teste:** os testes criam e apagam tabelas, rotinas e outros objetos, inclusive um *foreign data wrapper* no PostgreSQL.
+
+Para rodar só parte dos testes, informe um trecho do nome do conjunto: `exsql_tests POSTGRES`.

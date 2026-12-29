@@ -27,7 +27,7 @@ implementation
 
 uses
   {$IFDEF WINDOWS}Windows,{$ENDIF}
-  Classes, SyncObjs, DB, MSSQLConn, PQConnection, OracleConnection, ODBCConn, SQLite3Conn, IBConnection,
+  Classes, SyncObjs, DB, umssqlconn, PQConnection, uoracleconn, ODBCConn, SQLite3Conn, IBConnection,
   mysql80conn, ucredentials;
 
 const
@@ -191,12 +191,12 @@ begin
   Host := aInfo.aHost;
   Charset := aInfo.aCharset;
   case aInfo.DBType of
-    dbMSSQL: Result := TMSSQLConnection.Create(nil);
+    dbMSSQL: Result := TMSSQLTypedConnection.Create(nil);
     dbFirebird: Result := TIBConnection.Create(nil);
     dbPostgres: Result := TPQConnection.Create(nil);
     dbMySQL, dbMariaDB: Result := TMySQL80Connection.Create(nil);
     dbSQLite3: Result := TSQLite3Int64Connection.Create(nil);
-    dbOracle: Result := TOracleConnection.Create(nil);
+    dbOracle: Result := TOracleTextConnection.Create(nil);
     dbODBC: Result := TODBCConnection.Create(nil);
     else
       raise Exception.Create('Tipo de conexão não suportado.');
@@ -208,9 +208,13 @@ begin
     Result.DatabaseName := aInfo.aDatabase;
     case aInfo.DBType of
       dbMSSQL, dbOracle:
-        { Estes drivers recebem a porta junto do servidor. }
-        if aInfo.aPort > 0 then
-          Host := Host + ':' + IntToStr(aInfo.aPort);
+        begin
+          { Estes drivers recebem a porta junto do servidor. }
+          if aInfo.aPort > 0 then
+            Host := Host + ':' + IntToStr(aInfo.aPort);
+          { Sem isto, o cliente Oracle usa o idioma do Windows e troca acentos. }
+          if aInfo.DBType = dbOracle then Charset := 'UTF8';
+        end;
       dbFirebird:
         begin
           TIBConnection(Result).Port := aInfo.aPort;
@@ -241,7 +245,7 @@ begin
       Result.UserName := aInfo.aUser;
       Result.Password := Password;
     end;
-    if (Charset <> '') and not (aInfo.DBType in [dbOracle, dbODBC]) then
+    if (Charset <> '') and not (aInfo.DBType = dbODBC) then
       Result.CharSet := Charset;
   except
     Result.Free;

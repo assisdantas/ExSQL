@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, Math, LazUTF8, Forms, Controls, Graphics, Dialogs, StdCtrls,
   ComCtrls, ExtCtrls, PairSplitter, Buttons, SynEdit, SynEditTypes, SynHighlighterSQL,
-  SynCompletion, LCLType, Menus, ActnList, udbtypes, umetadata, ueditortab, usettings, urecovery;
+  SynCompletion, LCLType, Menus, ActnList, udbtypes, umetadata, ucatalog, ueditortab, usettings, urecovery, uexport;
 
 type
 
@@ -16,6 +16,23 @@ type
   TfrmMain = class(TForm)
     actExecuteSQL: TAction;
     actExecuteCurrent: TAction;
+    actGenerateSelect: TAction;
+    actGetDDL: TAction;
+    actOpenTable: TAction;
+    actCopyDDL: TAction;
+    MenuItem134: TMenuItem;
+    MenuItem135: TMenuItem;
+    MenuItem136: TMenuItem;
+    MenuItem137: TMenuItem;
+    actCopyName: TAction;
+    MenuItem126: TMenuItem;
+    MenuItem127: TMenuItem;
+    MenuItem128: TMenuItem;
+    MenuItem129: TMenuItem;
+    MenuItem130: TMenuItem;
+    MenuItem131: TMenuItem;
+    MenuItem132: TMenuItem;
+    MenuItem133: TMenuItem;
     actReconnect: TAction;
     actRefresh: TAction;
     actFavorite: TAction;
@@ -77,7 +94,23 @@ type
     actEditConn: TAction;
     actDeleteConn: TAction;
     actQueryHistory: TAction;
-    actExportCSV: TAction;
+    actExport: TAction;
+    actSavedQueries: TAction;
+    actSaveQuery: TAction;
+    actSnippets: TAction;
+    actGenerateInsert: TAction;
+    actGenerateUpdate: TAction;
+    actGenerateDelete: TAction;
+    MenuItem138: TMenuItem;
+    MenuItem139: TMenuItem;
+    MenuItem140: TMenuItem;
+    MenuItem141: TMenuItem;
+    MenuItem142: TMenuItem;
+    MenuItem143: TMenuItem;
+    MenuItem144: TMenuItem;
+    MenuItem145: TMenuItem;
+    MenuItem146: TMenuItem;
+    MenuItem147: TMenuItem;
     actCancelExecution: TAction;
     TimerExec: TTimer;
     ActionList1: TActionList;
@@ -174,7 +207,13 @@ type
     procedure actPasteExecute(Sender: TObject);
     procedure actCutExecute(Sender: TObject);
     procedure actQueryHistoryExecute(Sender: TObject);
-    procedure actExportCSVExecute(Sender: TObject);
+    procedure actExportExecute(Sender: TObject);
+    procedure actSavedQueriesExecute(Sender: TObject);
+    procedure actSaveQueryExecute(Sender: TObject);
+    procedure actSnippetsExecute(Sender: TObject);
+    procedure actGenerateInsertExecute(Sender: TObject);
+    procedure actGenerateUpdateExecute(Sender: TObject);
+    procedure actGenerateDeleteExecute(Sender: TObject);
     procedure actCancelExecutionExecute(Sender: TObject);
     procedure TimerExecTimer(Sender: TObject);
     procedure tvwConnectionExpanding(Sender: TObject; Node: TTreeNode; var AllowExpansion: Boolean);
@@ -191,6 +230,11 @@ type
     procedure tvwConnectionSelectionChanged(Sender: TObject);
     procedure PageControl1Change(Sender: TObject);
     procedure actExecuteCurrentExecute(Sender: TObject);
+    procedure actGenerateSelectExecute(Sender: TObject);
+    procedure actGetDDLExecute(Sender: TObject);
+    procedure actOpenTableExecute(Sender: TObject);
+    procedure actCopyDDLExecute(Sender: TObject);
+    procedure actCopyNameExecute(Sender: TObject);
     procedure actReconnectExecute(Sender: TObject);
     procedure actRefreshExecute(Sender: TObject);
     procedure actFavoriteExecute(Sender: TObject);
@@ -207,6 +251,7 @@ type
     procedure actPreferencesExecute(Sender: TObject);
   private
     FSettings: TSettings;
+    FExportOptions: TExportOptions;    // últimas escolhas
     FRecovery: TRecoveryStore;
     FRecoveryTimer: TTimer;
     { Palavras-chave definidas no formulário; tabelas e colunas são somadas a elas. }
@@ -216,7 +261,7 @@ type
     FReplaceDialog: TReplaceDialog;
     FSearchText: String;
     FSearchOptions: TSynSearchOptions;
-    FConnectionErrors: TStringList;
+    FConnectionErrors, FScriptErrors: TStringList;
     { A última busca não achou nada; talvez as colunas ainda estejam a caminho. }
     FCompletionWaiting: Boolean;
     { Árvore de conexões }
@@ -226,9 +271,12 @@ type
     function FindInfo(aCodConn: Integer): TConnectionInfo;
     procedure DrawTreeItem(Sender: TCustomTreeView; Node: TTreeNode; State: TCustomDrawState;
       var DefaultDraw: Boolean);
-    procedure FillTables(aNode: TTreeNode; aService: TMetadataService);
-    procedure FillColumns(aNode: TTreeNode; aService: TMetadataService);
-    procedure MetadataChanged(aService: TMetadataService; const aTable: String);
+    procedure TreeDeletion(Sender: TObject; Node: TTreeNode);
+    procedure MetadataChanged(aService: TMetadataService; const aKey: String);
+    procedure ScriptReady(aService: TMetadataService; aScript: TScriptKind; const aText, aError: String);
+    { Conexão aberta do nó selecionado, ou nil. }
+    function SelectedService: TMetadataService;
+    procedure RequestScript(aScript: TScriptKind);
     procedure ShowConnectionErrors(Data: PtrInt);
     procedure ClearConnections;
     procedure OpenConnection(aInfo: TConnectionInfo);
@@ -256,12 +304,18 @@ type
     procedure CompletionExecute(Sender: TObject);
     procedure CompletionSearch(var aPosition: Integer);
     procedure EditorKeyPress(Sender: TObject; var Key: Char);
+    { Histórico, favoritas e snippets }
+    procedure RunAgain(aInfo: TConnectionInfo; const aSQL: String);
+    procedure InsertSnippet(aSnippet: TObject; aReplace: Integer);
     procedure ApplyShortCuts;
     procedure SaveWindowLayout;
     procedure LoadWindowLayout;
   public
     procedure LoadConnections;
     function NewTab(aInfo: TConnectionInfo): TEditorTab;
+    { Abre uma aba com texto que pode ser descartado sem aviso. }
+    function OpenQuery(aInfo: TConnectionInfo; const aSQL: String): TEditorTab;
+    procedure PurgeOldHistory;
     { Oferece os documentos de uma execução interrompida. }
     procedure RecoverDocuments;
     property Settings: TSettings read FSettings;
@@ -277,18 +331,18 @@ implementation
 {$R *.lfm}
 
 uses
-  Contnrs, IniFiles, DB, LCLProc, SynEditKeyCmds, ucreateconn, uabout, uhistory, uconnstore, uhistorystore, ulog, upaths,
-  usqltext, usqlformat, ucompletion, upreferences;
+  Contnrs, IniFiles, DB, Clipbrd, LCLProc, SynEditKeyCmds, ucreateconn, uabout, uhistory, uconnstore, uhistorystore, ulog, upaths,
+  usavedsql, usqltext, usqlformat, usnippets, uexplorer, ucompletion, upreferences, uexportform, usavedsqlform;
 
 const
-  LOADING_TEXT = 'Carregando...';
   FAVORITE_MARK = '★ ';
 
-  DEFAULT_SHORTCUTS: array[0..18] of String = (
+  DEFAULT_SHORTCUTS: array[0..23] of String = (
     'actExecuteSQL=F5', 'actExecuteCurrent=Ctrl+Enter', 'actScriptExecute=Shift+F5', 'actCancelExecution=Shift+Esc',
     'actNew=Ctrl+N', 'actOpen=Ctrl+O', 'actSave=Ctrl+S', 'actSaveAs=Ctrl+Shift+S', 'actClose=Ctrl+F4',
     'actFind=Ctrl+F', 'actReplace=Ctrl+H', 'actFindNext=F3', 'actFindPrevious=Shift+F3', 'actGoToLine=Ctrl+G',
-    'actToggleComment=Ctrl+K', 'actFormatSQL=Ctrl+Shift+F', 'actPreferences=', 'actCommit=', 'actRollback=');
+    'actToggleComment=Ctrl+K', 'actFormatSQL=Ctrl+Shift+F', 'actPreferences=', 'actCommit=', 'actRollback=',
+    'actQueryHistory=Ctrl+Shift+H', 'actExport=Ctrl+E', 'actSavedQueries=Ctrl+Shift+B', 'actSaveQuery=Ctrl+D', 'actSnippets=Ctrl+J');
 
 procedure ShowWarning(const aText: String);
 begin
@@ -312,13 +366,16 @@ begin
   Caption := 'ExSQL ' + {$IFDEF CPU64}'x64'{$ELSE}'x86'{$ENDIF};
   GlobalConnManager := TConnectionManager.Create(@MetadataChanged);
   FConnectionErrors := TStringList.Create;
+  FScriptErrors := TStringList.Create;
   FSettings := TSettings.Create;
   FSettings.Load(SettingsFile);
+  FExportOptions := DefaultExportOptions;
   LoadWindowLayout;
 
   FKeywords := TStringList.Create;
   FKeywords.Assign(SynCompletion1.ItemList);
   tvwConnection.OnCustomDrawItem := @DrawTreeItem;
+  tvwConnection.OnDeletion := @TreeDeletion;
   SynCompletion1.OnExecute := @CompletionExecute;
   SynCompletion1.OnSearchPosition := @CompletionSearch;
 
@@ -365,6 +422,7 @@ begin
   FDefaultShortCuts.Free;
   FSettings.Free;
   FConnectionErrors.Free;
+  FScriptErrors.Free;
 end;
 
 procedure TfrmMain.FormResize(Sender: TObject);
@@ -419,7 +477,7 @@ end;
 function TfrmMain.ConnectionNode(aNode: TTreeNode): TTreeNode;
 begin
   Result := aNode;
-  while Assigned(Result) and not Assigned(Result.Data) do
+  while Assigned(Result) and not (TObject(Result.Data) is TConnectionInfo) do
     Result := Result.Parent;
 end;
 
@@ -440,7 +498,7 @@ begin
   for i := 0 to tvwConnection.Items.Count - 1 do
   begin
     Result := tvwConnection.Items[i];
-    if Assigned(Result.Data) and (TConnectionInfo(Result.Data).aCodConn = aCodConn) then Exit;
+    if (TObject(Result.Data) is TConnectionInfo) and (TConnectionInfo(Result.Data).aCodConn = aCodConn) then Exit;
   end;
   Result := nil;
 end;
@@ -497,7 +555,7 @@ begin
           { As conexões abertas continuam como estavam. }
           Service := GlobalConnManager.Find(Info.aCodConn);
           if Assigned(Service) and (Service.State = msConnected) then
-            FillTables(Node, Service);
+            FillExplorer(Node, Service);
         end;
       finally
         Infos.Free;
@@ -534,7 +592,7 @@ var
 begin
   DefaultDraw := True;
   Sender.Canvas.Font.Style := [];
-  if not Assigned(Node.Data) or not Assigned(GlobalConnManager) then Exit;
+  if not (TObject(Node.Data) is TConnectionInfo) or not Assigned(GlobalConnManager) then Exit;
   Service := GlobalConnManager.Find(TConnectionInfo(Node.Data).aCodConn);
   if not Assigned(Service) then Exit;
   if Service.State = msConnected then
@@ -543,42 +601,10 @@ begin
     Sender.Canvas.Font.Style := [fsItalic];
 end;
 
-procedure TfrmMain.FillTables(aNode: TTreeNode; aService: TMetadataService);
-var
-  i: Integer;
-  Table: TTreeNode;
+procedure TfrmMain.TreeDeletion(Sender: TObject; Node: TTreeNode);
 begin
-  tvwConnection.BeginUpdate;
-  try
-    aNode.DeleteChildren;
-    for i := 0 to aService.Tables.Count - 1 do
-    begin
-      Table := tvwConnection.Items.AddChild(aNode, aService.Tables[i]);
-      { As colunas são lidas só quando a tabela é expandida. }
-      tvwConnection.Items.AddChild(Table, LOADING_TEXT);
-    end;
-  finally
-    tvwConnection.EndUpdate;
-  end;
-end;
-
-procedure TfrmMain.FillColumns(aNode: TTreeNode; aService: TMetadataService);
-var
-  Columns: TStrings;
-  i: Integer;
-begin
-  Columns := aService.Columns(aNode.Text);
-  if not Assigned(Columns) or (aNode.Count <> 1) or (aNode.Items[0].Text <> LOADING_TEXT) then Exit;
-  tvwConnection.BeginUpdate;
-  try
-    for i := 0 to Columns.Count - 1 do
-      tvwConnection.Items.AddChild(aNode, Columns.Names[i] + ' : ' + Columns.ValueFromIndex[i]);
-    if Columns.Count = 0 then
-      tvwConnection.Items.AddChild(aNode, '(não foi possível ler as colunas)');
-    aNode.Items[0].Delete;
-  finally
-    tvwConnection.EndUpdate;
-  end;
+  TObject(Node.Data).Free;
+  Node.Data := nil;
 end;
 
 procedure TfrmMain.tvwConnectionExpanding(Sender: TObject; Node: TTreeNode; var AllowExpansion: Boolean);
@@ -586,19 +612,16 @@ var
   Service: TMetadataService;
 begin
   AllowExpansion := True;
-  if Assigned(Node.Data) or not Assigned(Node.Parent) or not Assigned(Node.Parent.Data) then Exit;
-  Service := GlobalConnManager.Find(TConnectionInfo(Node.Parent.Data).aCodConn);
-  if not Assigned(Service) then Exit;
-  if Assigned(Service.Columns(Node.Text)) then
-    FillColumns(Node, Service)
-  else
-    Service.RequestColumns(Node.Text);
+  if not Assigned(ConnectionNode(Node)) then Exit;
+  Service := GlobalConnManager.Find(TConnectionInfo(ConnectionNode(Node).Data).aCodConn);
+  if Assigned(Service) then
+    PrepareNode(Node, Service);
 end;
 
-procedure TfrmMain.MetadataChanged(aService: TMetadataService; const aTable: String);
+procedure TfrmMain.MetadataChanged(aService: TMetadataService; const aKey: String);
 var
   Node: TTreeNode;
-  i, Unused: Integer;
+  Unused: Integer;
 begin
   Node := FindConnectionNode(aService.Info.aCodConn);
 
@@ -607,10 +630,7 @@ begin
     LogError('Falha na conexão ' + aService.Info.aName + ': ' + aService.ErrorMessage);
     FConnectionErrors.Add(aService.Info.aName + ': ' + Trim(aService.ErrorMessage));
     GlobalConnManager.Disconnect(aService.Info.aCodConn);
-    if Assigned(Node) then
-    begin
-      Node.DeleteChildren;
-    end;
+    if Assigned(Node) then Node.DeleteChildren;
     { O diálogo não pode segurar a thread que chamou este evento. }
     Application.QueueAsyncCall(@ShowConnectionErrors, 0);
     UpdateActions;
@@ -618,22 +638,21 @@ begin
   end;
 
   if Assigned(Node) then
-    if aTable = '' then
+    if aKey = '' then
     begin
-      FillTables(Node, aService);
+      aService.OnScript := @ScriptReady;
+      FillExplorer(Node, aService);
       Node.Expand(False);
     end
     else
-      for i := 0 to Node.Count - 1 do
-        if Node.Items[i].Text = aTable then
-          FillColumns(Node.Items[i], aService);
+      ListArrived(Node, aService, aKey);
 
   if SynCompletion1.IsActive and Assigned(ActiveTab) and (ActiveTab.Info.aCodConn = aService.Info.aCodConn) then
   begin
     Unused := 0;
     CompletionSearch(Unused);
   end
-  else if FCompletionWaiting and (aTable <> '') then
+  else if FCompletionWaiting and (aKey <> '') then
   begin
     FCompletionWaiting := False;
     Timer2Timer(nil);
@@ -645,6 +664,12 @@ procedure TfrmMain.ShowConnectionErrors(Data: PtrInt);
 var
   Content: String;
 begin
+  if FScriptErrors.Count > 0 then
+  begin
+    Content := Trim(FScriptErrors.Text);
+    FScriptErrors.Clear;
+    ShowError('Não foi possível gerar o script.' + LineEnding + LineEnding + Content);
+  end;
   if FConnectionErrors.Count = 0 then Exit;
   Content := Trim(FConnectionErrors.Text);
   FConnectionErrors.Clear;
@@ -709,7 +734,7 @@ procedure TfrmMain.tvwConnectionDblClick(Sender: TObject);
 var
   Info: TConnectionInfo;
 begin
-  if not Assigned(tvwConnection.Selected) or not Assigned(tvwConnection.Selected.Data) then Exit;
+  if not Assigned(tvwConnection.Selected) or not (TObject(tvwConnection.Selected.Data) is TConnectionInfo) then Exit;
   Info := SelectedInfo;
   if not Assigned(GlobalConnManager.Find(Info.aCodConn)) then
     OpenConnection(Info);
@@ -742,13 +767,94 @@ begin
   OpenConnection(Info);
 end;
 
-procedure TfrmMain.actRefreshExecute(Sender: TObject);
-var
-  Service: TMetadataService;
+function TfrmMain.SelectedService: TMetadataService;
 begin
-  if not Assigned(SelectedInfo) then Exit;
-  Service := GlobalConnManager.Find(SelectedInfo.aCodConn);
-  if Assigned(Service) then Service.Refresh;
+  Result := nil;
+  if Assigned(SelectedInfo) then
+    Result := GlobalConnManager.Find(SelectedInfo.aCodConn);
+end;
+
+procedure TfrmMain.actRefreshExecute(Sender: TObject);
+begin
+  if Assigned(SelectedService) and not RefreshNode(tvwConnection.Selected, SelectedService) then
+    SelectedService.Refresh;
+end;
+
+procedure TfrmMain.RequestScript(aScript: TScriptKind);
+var
+  Item: TCatalogItem;
+begin
+  Item := NodeItem(tvwConnection.Selected);
+  if Assigned(SelectedService) and CanScript(SelectedInfo.DBType, Item, aScript) then
+    SelectedService.RequestScript(Item, aScript);
+end;
+
+procedure TfrmMain.actGenerateSelectExecute(Sender: TObject);
+begin
+  RequestScript(skSelect);
+end;
+
+procedure TfrmMain.actGenerateInsertExecute(Sender: TObject);
+begin
+  RequestScript(skInsert);
+end;
+
+procedure TfrmMain.actGenerateUpdateExecute(Sender: TObject);
+begin
+  RequestScript(skUpdate);
+end;
+
+procedure TfrmMain.actGenerateDeleteExecute(Sender: TObject);
+begin
+  RequestScript(skDelete);
+end;
+
+procedure TfrmMain.actOpenTableExecute(Sender: TObject);
+begin
+  RequestScript(skOpen);
+end;
+
+procedure TfrmMain.actCopyDDLExecute(Sender: TObject);
+begin
+  RequestScript(skCopyDDL);
+end;
+
+procedure TfrmMain.actGetDDLExecute(Sender: TObject);
+begin
+  RequestScript(skDDL);
+end;
+
+procedure TfrmMain.actCopyNameExecute(Sender: TObject);
+var
+  Item: TCatalogItem;
+begin
+  Item := NodeItem(tvwConnection.Selected);
+  if not Assigned(Item) or not Assigned(SelectedService) then Exit;
+  if Item.Kind in [ckTable..ckSynonym] then
+    Clipboard.AsText := QualifiedName(SelectedInfo.DBType, Item.Schema, Item.Name, SelectedService.DefaultSchema)
+  else
+    Clipboard.AsText := Item.Name;
+end;
+
+procedure TfrmMain.ScriptReady(aService: TMetadataService; aScript: TScriptKind; const aText, aError: String);
+var
+  Info: TConnectionInfo;
+begin
+  if aError <> '' then
+  begin
+    FScriptErrors.Add(aService.Info.aName + ': ' + Trim(aError));
+    Application.QueueAsyncCall(@ShowConnectionErrors, 0);
+    Exit;
+  end;
+  if aScript = skCopyDDL then
+  begin
+    Clipboard.AsText := aText;
+    Exit;
+  end;
+  Info := FindInfo(aService.Info.aCodConn);
+  if not Assigned(Info) then Exit;
+  OpenQuery(Info, aText);
+  if aScript = skOpen then actExecuteSQLExecute(nil);
 end;
 
 procedure TfrmMain.actFavoriteExecute(Sender: TObject);
@@ -898,6 +1004,16 @@ begin
   UpdateActions;
 end;
 
+function TfrmMain.OpenQuery(aInfo: TConnectionInfo; const aSQL: String): TEditorTab;
+begin
+  if not Assigned(GlobalConnManager.Find(aInfo.aCodConn)) then
+    OpenConnection(aInfo);
+  Result := NewTab(aInfo);
+  Result.Editor.Text := aSQL;
+  Result.Editor.Modified := False;
+  Result.Editor.ClearUndo;
+end;
+
 procedure TfrmMain.actEditSQLExecute(Sender: TObject);
 begin
   if not Assigned(SelectedInfo) then Exit;
@@ -969,7 +1085,7 @@ end;
 
 procedure TfrmMain.TabExecuted(Sender: TObject);
 begin
-  AddHistoryEntry(TEditorTab(Sender).Info.aName, TEditorTab(Sender).LastExecutedText);
+  if FSettings.KeepHistory then AddHistoryEntry(TEditorTab(Sender).LastEntry);
 end;
 
 procedure TfrmMain.UpdateActions;
@@ -977,6 +1093,7 @@ var
   Info: TConnectionInfo;
   Service: TMetadataService;
   Tab: TEditorTab;
+  Item: TCatalogItem;
   HasTab, Idle, Any: Boolean;
   i: Integer;
 begin
@@ -995,6 +1112,17 @@ begin
   actCopyConn.Enabled := Assigned(Info);
   actFavorite.Enabled := Assigned(Info);
   actFavorite.Checked := Assigned(Info) and Info.aFavorite;
+
+  Item := NodeItem(tvwConnection.Selected);
+  Any := actRefresh.Enabled and Assigned(Item);
+  actGenerateSelect.Enabled := Any and CanScript(Info.DBType, Item, skSelect);
+  actGetDDL.Enabled := Any and CanScript(Info.DBType, Item, skDDL);
+  actGenerateInsert.Enabled := Any and CanScript(Info.DBType, Item, skInsert);
+  actGenerateUpdate.Enabled := actGenerateInsert.Enabled;
+  actGenerateDelete.Enabled := actGenerateInsert.Enabled;
+  actOpenTable.Enabled := actGenerateSelect.Enabled;
+  actCopyDDL.Enabled := actGetDDL.Enabled;
+  actCopyName.Enabled := Any;
 
   Tab := ActiveTab;
   HasTab := Assigned(Tab);
@@ -1023,8 +1151,8 @@ begin
   actIndent.Enabled := HasTab;
   actUnindent.Enabled := HasTab;
   actFormatSQL.Enabled := HasTab;
-  actQueryHistory.Enabled := HasTab;
-  actExportCSV.Enabled := HasTab and Assigned(Tab.ActiveResult);
+  actSaveQuery.Enabled := HasTab;
+  actExport.Enabled := Idle and Assigned(Tab.ActiveResult);
 
   Any := False;
   for i := 0 to PageControl1.PageCount - 1 do
@@ -1615,69 +1743,231 @@ begin
   if SynCompletion1.ItemList.Count = 0 then aPosition := -1;
 end;
 
-{ Histórico, exportação e preferências }
+{ Histórico, favoritas, snippets, exportação e preferências }
 
-procedure TfrmMain.actQueryHistoryExecute(Sender: TObject);
-var
-  Tab: TEditorTab;
+procedure TfrmMain.PurgeOldHistory;
 begin
-  Tab := ActiveTab;
-  if not Assigned(Tab) then Exit;
-  frmHistory := TfrmHistory.Create(nil);
   try
-    LoadHistoryEntries(Tab.Info.aName, frmHistory.History.Items);
-    if frmHistory.History.Items.Count = 0 then
-    begin
-      MessageDlg('Histórico', 'Nenhuma consulta registrada ainda para "' + Tab.Info.aName + '".',
-        mtInformation, [mbOk], 0, mbOk);
-      Exit;
-    end;
-    frmHistory.History.ItemIndex := 0;
-    if (frmHistory.ShowModal = mrOK) and (frmHistory.History.ItemIndex >= 0) then
-    begin
-      Tab.ReplaceSelection(ExtractSQLFromHistoryItem(frmHistory.History.Items[frmHistory.History.ItemIndex]));
-      if Tab.Editor.CanFocus then Tab.Editor.SetFocus;
-    end;
-  finally
-    FreeAndNil(frmHistory);
+    PurgeHistory(FSettings.HistoryDays);
+  except
+    on E: Exception do LogError('Falha ao excluir o histórico antigo: ' + E.Message);
   end;
 end;
 
-procedure TfrmMain.actExportCSVExecute(Sender: TObject);
-const
-  CSV_SEPARATOR = ',';
+{ True se alguma instrução pode gravar dados. }
+function MayWrite(const aSQL: String; aType: TDBType): Boolean;
 var
-  Page: TResultPage;
-  Data: TDataSet;
-  Dialog: TSaveDialog;
-  CSVFile: TextFile;
+  Items: TSQLStatements;
   i: Integer;
-  Line, FileName: String;
-
-  function CSVEscape(const aValue: String): String;
-  begin
-    Result := aValue;
-    if (Pos(CSV_SEPARATOR, Result) > 0) or (Pos('"', Result) > 0) or
-       (Pos(#13, Result) > 0) or (Pos(#10, Result) > 0) then
-      Result := '"' + StringReplace(Result, '"', '""', [rfReplaceAll]) + '"';
-  end;
-
 begin
-  Page := nil;
-  if Assigned(ActiveTab) then Page := ActiveTab.ActiveResult;
-  if not Assigned(Page) or Page.Data.IsEmpty then
+  Result := False;
+  Items := SplitSQL(aSQL, aType);
+  for i := 0 to High(Items) do
+    if not IsRepeatable(Items[i].Text, aType) then Exit(True);
+end;
+
+procedure TfrmMain.RunAgain(aInfo: TConnectionInfo; const aSQL: String);
+begin
+  if MayWrite(aSQL, aInfo.DBType) and not Confirm('Este comando pode alterar dados em "' + aInfo.aName +
+    '". Deseja executá-lo?') then Exit;
+  OpenQuery(aInfo, aSQL);
+  actExecuteSQLExecute(nil);
+end;
+
+procedure TfrmMain.actQueryHistoryExecute(Sender: TObject);
+var
+  Form: TfrmHistory;
+  Info: TConnectionInfo;
+  Session: String;
+begin
+  Session := '';
+  Info := SelectedInfo;
+  if Assigned(ActiveTab) then
   begin
-    MessageDlg('Exportar CSV', 'Não há resultado aberto nesta aba para exportar.', mtInformation, [mbOk], 0, mbOk);
-    Exit;
+    Info := ActiveTab.Info;
+    Session := ActiveTab.LastEntry.Session;
   end;
-  if Page.Truncated and not Confirm(Format('Só as primeiras %d linhas foram carregadas. Para exportar tudo, use ' +
-    '"Carregar todas" antes. Deseja exportar apenas as linhas carregadas?', [Page.Data.RecordCount])) then Exit;
+  if Assigned(Info) then
+    Form := TfrmHistory.CreateFor(Info.aCodConn, Info.aName, Session)
+  else
+    Form := TfrmHistory.CreateFor(0, '', '');
+  try
+    if Form.ShowModal <> mrOK then Exit;
+    if Form.Action = haInsert then
+    begin
+      if not Assigned(ActiveTab) then Exit;
+      ActiveTab.ReplaceSelection(Form.SelectedText);
+      if ActiveTab.Editor.CanFocus then ActiveTab.Editor.SetFocus;
+    end
+    else if Form.Action = haRun then
+    begin
+      { Sempre na conexão de origem, e não na da aba aberta. }
+      Info := FindInfo(Form.Current.ConnCode);
+      if Assigned(Info) then
+        RunAgain(Info, Form.SelectedText)
+      else
+        ShowWarning('A conexão desta execução não existe mais.');
+    end;
+  finally
+    Form.Free;
+  end;
+end;
+
+procedure TfrmMain.actSavedQueriesExecute(Sender: TObject);
+var
+  Form: TfrmSavedSQL;
+  Scopes: TStringList;
+  Info: TConnectionInfo;
+  Code, i: Integer;
+begin
+  Info := SelectedInfo;
+  if Assigned(ActiveTab) then Info := ActiveTab.Info;
+  Code := 0;
+  if Assigned(Info) then Code := Info.aCodConn;
+  Scopes := TStringList.Create;
+  Form := nil;
+  try
+    for i := 0 to tvwConnection.Items.Count - 1 do
+      if TObject(tvwConnection.Items[i].Data) is TConnectionInfo then
+        Scopes.AddObject(TConnectionInfo(tvwConnection.Items[i].Data).aName,
+          TObject(PtrInt(TConnectionInfo(tvwConnection.Items[i].Data).aCodConn)));
+    Form := TfrmSavedSQL.CreateFor(skFavorite, Scopes, Code, Assigned(ActiveTab));
+    if Form.ShowModal <> mrOK then Exit;
+    if Form.Action = saInsert then
+    begin
+      ActiveTab.ReplaceSelection(Form.Current.SQL);
+      if ActiveTab.Editor.CanFocus then ActiveTab.Editor.SetFocus;
+    end
+    else if Form.Action = saRun then
+    begin
+      if Form.Current.Scope <> 0 then Code := Form.Current.Scope;
+      Info := FindInfo(Code);
+      if Assigned(Info) then
+        RunAgain(Info, Form.Current.SQL)
+      else
+        ShowWarning('Selecione uma conexão para executar a consulta.');
+    end;
+  finally
+    Form.Free;
+    Scopes.Free;
+  end;
+end;
+
+procedure TfrmMain.actSaveQueryExecute(Sender: TObject);
+begin
+  if not Assigned(ActiveTab) then Exit;
+  if Trim(ActiveTab.Editor.SelText) <> '' then
+    SaveFavorite(ActiveTab.Editor.SelText, ActiveTab.Info.aCodConn)
+  else
+    SaveFavorite(ActiveTab.Editor.Text, ActiveTab.Info.aCodConn);
+end;
+
+procedure TfrmMain.InsertSnippet(aSnippet: TObject; aReplace: Integer);
+var
+  Snippet: TSavedSQL;
+  Fields: TStringList;
+  Line, Value, Content: String;
+  i, Caret: Integer;
+begin
+  Snippet := TSavedSQL(aSnippet);
+  Fields := TStringList.Create;
+  try
+    ListFields(Snippet.SQL, Fields);
+    for i := 0 to Fields.Count - 1 do
+    begin
+      Value := Fields.ValueFromIndex[i];
+      if not InputQuery(Snippet.Name, Fields.Names[i] + ':', Value) then Exit;
+      Fields[i] := Fields.Names[i] + '=' + Value;
+    end;
+    { As demais linhas acompanham o recuo da atual. }
+    Line := ActiveTab.Editor.LineText;
+    i := 0;
+    while (i < Length(Line)) and (Line[i + 1] in [' ', #9]) do Inc(i);
+    if ActiveTab.Editor.SelAvail then i := 0;
+    Content := FillSnippet(TrimRight(Snippet.SQL), Fields, Copy(Line, 1, i), Caret);
+    ActiveTab.InsertText(Content, Caret, aReplace);
+    if ActiveTab.Editor.CanFocus then ActiveTab.Editor.SetFocus;
+  finally
+    Fields.Free;
+  end;
+end;
+
+procedure TfrmMain.actSnippetsExecute(Sender: TObject);
+var
+  Form: TfrmSavedSQL;
+  Scopes: TStringList;
+  Snippet: TSavedSQL;
+  Kind: TDBType;
+  Line: String;
+  Stop, Start, Scope: Integer;
+begin
+  Scope := 0;
+  if Assigned(ActiveTab) then
+  begin
+    Scope := Ord(ActiveTab.Info.DBType);
+    { Com uma abreviação antes do cursor, troca-a pelo snippet. }
+    if not ActiveTab.Editor.SelAvail then
+    begin
+      Line := ActiveTab.Editor.LineText;
+      Stop := Min(ActiveTab.Editor.LogicalCaretXY.X - 1, Length(Line));
+      Start := Stop;
+      while (Start > 0) and (Line[Start] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) do Dec(Start);
+      Snippet := FindSnippet(Copy(Line, Start + 1, Stop - Start), Scope);
+      if Assigned(Snippet) then
+      try
+        InsertSnippet(Snippet, Stop - Start);
+        Exit;
+      finally
+        Snippet.Free;
+      end;
+    end;
+  end;
+
+  Scopes := TStringList.Create;
+  Form := nil;
+  try
+    for Kind := Succ(dbUnknown) to High(TDBType) do
+      Scopes.AddObject(DB_TYPE_NAMES[Kind], TObject(PtrInt(Ord(Kind))));
+    Form := TfrmSavedSQL.CreateFor(skSnippet, Scopes, 0, Assigned(ActiveTab));
+    if (Form.ShowModal = mrOK) and (Form.Action = saInsert) then
+      InsertSnippet(Form.Current, 0);
+  finally
+    Form.Free;
+    Scopes.Free;
+  end;
+end;
+
+procedure TfrmMain.actExportExecute(Sender: TObject);
+var
+  Tab: TEditorTab;
+  Page: TResultPage;
+  Form: TfrmExport;
+  Dialog: TSaveDialog;
+  Exporter: TFileExporter;
+  All: Boolean;
+  FileName: String;
+begin
+  Tab := ActiveTab;
+  if not Assigned(Tab) or Tab.Running or not Assigned(Tab.ActiveResult) then Exit;
+  Page := Tab.ActiveResult;
+  FExportOptions.DBType := Tab.Info.DBType;
+  FExportOptions.TableName := GuessTableName(Page.SQL, Tab.Info.DBType);
+  Form := TfrmExport.CreateFor(FExportOptions, Page.Data.RecordCount, Page.Truncated,
+    IsRepeatable(Page.CurrentSQL, Tab.Info.DBType));
+  try
+    if Form.ShowModal <> mrOK then Exit;
+    Form.ReadOptions(FExportOptions);
+    All := Form.AllRows;
+  finally
+    Form.Free;
+  end;
 
   { Diálogo próprio: o de salvar documentos mantém o filtro de scripts. }
   Dialog := TSaveDialog.Create(nil);
   try
-    Dialog.Filter := 'Arquivo CSV (*.csv)|*.csv';
-    Dialog.DefaultExt := 'csv';
+    Dialog.Filter := Format('Arquivo %s (*.%s)|*.%1:s', [FORMAT_NAMES[FExportOptions.Format], FORMAT_EXTENSIONS[FExportOptions.Format]]);
+    Dialog.DefaultExt := FORMAT_EXTENSIONS[FExportOptions.Format];
+    Dialog.FileName := 'resultado.' + Dialog.DefaultExt;
     Dialog.Options := Dialog.Options + [ofOverwritePrompt, ofPathMustExist];
     if not Dialog.Execute then Exit;
     FileName := Dialog.FileName;
@@ -1685,41 +1975,16 @@ begin
     Dialog.Free;
   end;
 
-  Data := Page.Data;
-  AssignFile(CSVFile, FileName);
-  Rewrite(CSVFile);
   try
-    Line := '';
-    for i := 0 to Data.FieldCount - 1 do
+    Exporter := CreateExporter(FileName, FExportOptions);
+  except
+    on E: Exception do
     begin
-      if i > 0 then Line := Line + CSV_SEPARATOR;
-      Line := Line + CSVEscape(Data.Fields[i].FieldName);
+      ShowError('Não foi possível criar o arquivo: ' + E.Message);
+      Exit;
     end;
-    WriteLn(CSVFile, Line);
-
-    Data.DisableControls;
-    try
-      Data.First;
-      while not Data.EOF do
-      begin
-        Line := '';
-        for i := 0 to Data.FieldCount - 1 do
-        begin
-          if i > 0 then Line := Line + CSV_SEPARATOR;
-          if not Data.Fields[i].IsNull then
-            Line := Line + CSVEscape(Data.Fields[i].AsString);
-        end;
-        WriteLn(CSVFile, Line);
-        Data.Next;
-      end;
-      Data.First;
-    finally
-      Data.EnableControls;
-    end;
-  finally
-    CloseFile(CSVFile);
   end;
-  MessageDlg('Exportar CSV', 'Resultado exportado para "' + FileName + '".', mtInformation, [mbOk], 0, mbOk);
+  Tab.ExportResult(Page, Exporter, All);
 end;
 
 procedure TfrmMain.ApplyShortCuts;
@@ -1750,6 +2015,7 @@ begin
   except
     on E: Exception do ShowError('Não foi possível gravar as preferências: ' + E.Message);
   end;
+  PurgeOldHistory;
 end;
 
 procedure TfrmMain.SaveWindowLayout;
