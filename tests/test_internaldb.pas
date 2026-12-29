@@ -24,6 +24,7 @@ type
     procedure NaoSobrescreveBancoExistente;
     procedure RecusaVersaoMaisNova;
     procedure GravaEditaEExcluiConexao;
+    procedure AtualizaBancoDaVersao1;
     procedure GravaHistorico;
   end;
 
@@ -31,7 +32,7 @@ implementation
 
 uses
   Classes, SysUtils, Contnrs, SQLDB, SQLite3Conn, DCPrijndael, DCPsha256,
-  ucredentials, ulegacycipher, uinternaldb, uconnfactory, uconnstore, uhistorystore;
+  ucredentials, ulegacycipher, uinternaldb, udbtypes, uconnstore, uhistorystore;
 
 const
   SENHA = 'sénha "forte" 123';
@@ -222,6 +223,8 @@ begin
 
     Info.aCodConn := 1;
     Info.aName := 'Renomeada';
+    Info.aGroup := 'Produção';
+    Info.aFavorite := True;
     Info.aPassword := '';
     UpdateConnection(Info);
   finally
@@ -232,6 +235,8 @@ begin
   try
     AssertEquals(1, Infos.Count);
     AssertEquals('Renomeada', TConnectionInfo(Infos[0]).aName);
+    AssertEquals('Produção', TConnectionInfo(Infos[0]).aGroup);
+    AssertTrue(TConnectionInfo(Infos[0]).aFavorite);
     AssertEquals('senha vazia mantém a gravada', SENHA, UnprotectSecret(TConnectionInfo(Infos[0]).aPassword));
   finally
     FreeInfos(Infos);
@@ -241,6 +246,33 @@ begin
   Infos := LoadConnectionInfos;
   try
     AssertEquals(0, Infos.Count);
+  finally
+    FreeInfos(Infos);
+  end;
+end;
+
+procedure TInternalDBTest.AtualizaBancoDaVersao1;
+var
+  Infos: TObjectList;
+begin
+  PrepareInternalDatabase(FTarget, FLegacy);
+  OpenInternalDatabase(FTarget);
+  { Volta à estrutura anterior, sem grupo e favorita. }
+  MainConn.ExecuteDirect('ALTER TABLE connection DROP COLUMN groupname');
+  MainConn.ExecuteDirect('ALTER TABLE connection DROP COLUMN favorite');
+  MainConn.ExecuteDirect('INSERT INTO connection (name, codtype) VALUES (''Antiga'', 6)');
+  MainConn.ExecuteDirect('PRAGMA user_version = 1');
+  MainTrans.Commit;
+  CloseInternalDatabase;
+
+  PrepareInternalDatabase(FTarget, FLegacy);
+  OpenInternalDatabase(FTarget);
+  Infos := LoadConnectionInfos;
+  try
+    AssertEquals(1, Infos.Count);
+    AssertEquals('Antiga', TConnectionInfo(Infos[0]).aName);
+    AssertEquals('', TConnectionInfo(Infos[0]).aGroup);
+    AssertFalse(TConnectionInfo(Infos[0]).aFavorite);
   finally
     FreeInfos(Infos);
   end;

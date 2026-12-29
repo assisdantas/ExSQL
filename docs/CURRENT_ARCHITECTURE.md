@@ -8,14 +8,23 @@ Aplicação LCL de processo único. Os serviços não dependem de formulários.
 |---|---|
 | `src/core/upaths` | Pastas e arquivos do aplicativo |
 | `src/core/ulog` | Registro de erros |
+| `src/core/udbtypes` | Tipos de banco e dados de uma conexão |
+| `src/core/usettings` | Preferências |
 | `src/infrastructure/uinternaldb` | Banco interno e migrações |
 | `src/infrastructure/ucredentials` | Proteção de senhas pelo sistema operacional |
 | `src/infrastructure/ulegacycipher` | Leitura de senhas antigas, só para migração |
 | `src/infrastructure/uconnstore`, `uhistorystore` | Conexões cadastradas e histórico |
-| `src/services/usqltext` | Análise léxica de SQL |
-| `src/services/uqueryexec` | Execução, transação da aba e thread |
+| `src/infrastructure/utextfile` | Arquivos de texto, com codificação preservada |
+| `src/infrastructure/urecovery` | Cópias de documentos não salvos |
+| `src/services/usqltext` | Análise léxica, divisão e classificação de SQL |
+| `src/services/usqlformat`, `ucompletion` | Formatação e autocompletar |
+| `src/services/udbsession` | Sessão de uma aba: conexão, transação e cancelamento |
+| `src/services/uqueryexec` | Execução de instruções e thread |
+| `src/services/umetadata` | Conexões abertas e metadados em segundo plano |
+| `src/ui/ueditortab` | Aba do editor: documento, execução e resultados |
+| `src/ui/upreferences` | Tela de preferências |
 | `src/ui/ublockselector` | Seleção automática do bloco SQL |
-| `uconnfactory` | Criação e registro das conexões abertas |
+| `uconnfactory` | Configura cada driver e carrega a biblioteca cliente |
 | `umain`, `ucreateconn`, `uhistory`, `uabout`, `usplash` | Telas |
 | `utils` | Inicialização do banco interno e tratamento global de exceções |
 
@@ -35,7 +44,12 @@ A versão do esquema fica em `PRAGMA user_version`. Alterações e novo número 
 
 ## Conexões
 
-`TConnectionManager` guarda as conexões em duas coleções: `FConnections`, dona dos objetos, e `FActiveConnections`. **A chave é o nome da conexão**, que não é único no banco.
+Cada conexão aberta usa, no servidor:
+
+- uma sessão de metadados, em `TMetadataService`, com thread e cache próprios;
+- uma sessão por aba, em `TDBSession`, aberta só na primeira execução.
+
+`TConnectionManager` registra as conexões abertas pelo código do cadastro, `codconn`. As sessões guardam uma cópia dos dados da conexão, então editar ou excluir o cadastro não as afeta.
 
 | Tipo | Classe SQLDB | Porta |
 |---|---|---|
@@ -45,27 +59,20 @@ A versão do esquema fica em `PRAGMA user_version`. Alterações e novo número 
 | MySQL e MariaDB | `TMySQL80Connection` | `Port` |
 | SQLite | `TSQLite3Connection` | Não se aplica |
 | Oracle | `TOracleConnection` | Em `HostName` |
-| ODBC | `TODBCConnection` | Usa o DSN |
+| ODBC | `TODBCConnection` | No DSN ou na lista de parâmetros |
 
 ## Abas
 
-`CreateTabEdit` cria os componentes com a aba como `Owner` e os localiza depois por nome, com `FindComponent`:
-
-| Nome | Classe |
-|---|---|
-| `TabSQLEditor` | `TSynEdit` |
-| `TabTransac` | `TTabTransaction` |
-| `TabSelector` | `TSQLBlockSelector` |
-| `TabQuery`, `TabScript` | `TSQLQuery`, `TSQLScript` |
-| `TabDataSource`, `TabGrid` | `TDataSource`, `TDBGrid` |
-
-Cada aba tem sua transação, mas **todas as abas de uma conexão usam o mesmo objeto de conexão**. Cada nova aba também substitui a transação padrão desse objeto.
+`TEditorTab` reúne editor, sessão, resultados e mensagens. Abas diferentes não compartilham estado e podem executar ao mesmo tempo. `umain` cuida apenas da árvore, dos menus e dos diálogos.
 
 ## Execução e transações
 
-1. `PrepareExecSQL` valida o estado, desvincula a grade e cria `TSQLExecThread`.
-2. A thread chama `RunStatement` ou `RunScript`.
-3. `ExecutionThreadDone`, via `Synchronize`, atualiza a tela e grava o histórico.
+1. `TEditorTab.ExecuteText` divide o texto em instruções e cria `TSQLExecThread`.
+2. A thread conecta a sessão, se necessário, e chama `RunStatements`.
+3. Cada resultado é copiado para um `TBufDataset`, até o limite de linhas. Por isso ele não depende da transação.
+4. `ThreadDone`, na thread principal, mostra resultados e mensagens; `umain` grava o histórico.
+
+O cancelamento usa o recurso de cada driver, em `TCancelThread`. Quando não há recurso ou ele não surte efeito, o usuário pode abandonar a execução: a thread fica dona da sessão antiga até o banco responder, e a aba recebe uma sessão nova.
 
 `TTabTransaction` separa dois casos:
 
@@ -76,7 +83,7 @@ Um comando só é considerado leitura quando isso é seguro. Na dúvida, como em
 
 Se um comando isolado falhar sem trabalho anterior, a transação é encerrada. Se já houver trabalho, ou se for um script, ela continua aberta para o usuário decidir. No PostgreSQL, após um erro, o servidor exige Rollback antes de aceitar outros comandos.
 
-Só uma execução é permitida por vez no aplicativo. O cancelamento fecha a conexão a partir da thread principal. Metadados, ordenação e exportação rodam na thread principal.
+Exportação CSV e gravação do histórico rodam na thread principal.
 
 ## Dados locais
 
@@ -84,29 +91,13 @@ Só uma execução é permitida por vez no aplicativo. O cancelamento fecha a co
 |---|---|
 | Conexões e histórico | `connections.db` |
 | Posição da janela | `layout.ini` |
+| Preferências e atalhos | `settings.ini` |
+| Documentos não salvos | `recovery\` |
 | Erros | `logs\error.log` |
 
 Ficam em `%LOCALAPPDATA%\ExSQL`. A variável `EXSQL_DATA_DIR` permite usar outra pasta.
 
 ## Direção proposta
 
-Os itens de `src/core` e `src/infrastructure`, e parte dos serviços, já foram extraídos.
-
-Extração gradual, mantendo a aplicação compilável a cada passo:
-
-| Camada | Conteúdo inicial | Origem |
-|---|---|---|
-| `src/core` | Caminhos, log e exceções | `utils` |
-| `src/infrastructure` | Banco interno, migrações, credenciais e conectores | `utils`, `uconnfactory` |
-| `src/services` | Sessão, execução, metadados, histórico e exportação | `umain`, `utils` |
-| `src/ui` | Formulários e um frame por aba | Formulários atuais |
-
-Contratos principais:
-
-- **Sessão:** uma conexão física por aba, com transação e estado próprios, identificada por `codconn`.
-- **Conector:** configura, conecta, cancela e informa o que cada SGBD suporta.
-- **Dialeto:** divide instruções, delimita identificadores e classifica comandos.
-- **Execução:** recebe SQL e sessão e devolve resultados, sem conhecer formulários.
-- **Exportador:** lê o resultado em sequência, sem depender da grade.
-
-Interfaces serão criadas somente quando houver mais de uma implementação ou necessidade de teste isolado.
+- Mover a exportação para um serviço que leia o resultado em sequência: Fase 6.
+- Criar interfaces somente quando houver mais de uma implementação ou necessidade de teste isolado.

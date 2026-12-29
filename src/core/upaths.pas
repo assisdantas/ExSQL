@@ -14,6 +14,8 @@ function AppDir: String;
 function DataDir: String;
 function InternalDatabaseFile: String;
 function LayoutFile: String;
+function SettingsFile: String;
+function RecoveryDir: String;
 function LogFile: String;
 { Locais usados até a versão 1.1, dentro da pasta do executável. }
 function LegacyDatabaseFile: String;
@@ -62,6 +64,16 @@ end;
 function LayoutFile: String;
 begin
   Result := DataDir + 'layout.ini';
+end;
+
+function SettingsFile: String;
+begin
+  Result := DataDir + 'settings.ini';
+end;
+
+function RecoveryDir: String;
+begin
+  Result := DataDir + 'recovery' + PathDelim;
 end;
 
 function LogFile: String;

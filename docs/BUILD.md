@@ -22,6 +22,16 @@ O Lazarus incrementa o número de build em `project1.lpi` a cada compilação.
 
 ## Testes
 
-Usam bancos SQLite temporários e uma pasta de dados própria; nunca a do usuário. Cobrem análise de SQL, transações, scripts, migração, credenciais, seleção de bloco e o fluxo principal da tela.
+Usam bancos SQLite temporários e uma pasta de dados própria; nunca a do usuário.
 
-Não cobrem servidores de banco de dados.
+Os testes de servidores só rodam para as variáveis definidas:
+
+| Variável | Banco |
+|---|---|
+| `EXSQL_TEST_POSTGRES` | PostgreSQL |
+| `EXSQL_TEST_MYSQL`, `EXSQL_TEST_MARIADB` | MySQL e MariaDB |
+| `EXSQL_TEST_FIREBIRD` | Firebird |
+| `EXSQL_TEST_MSSQL`, `EXSQL_TEST_ORACLE` | SQL Server e Oracle |
+| `EXSQL_TEST_ODBC` | ODBC |
+
+O valor tem o formato `servidor|porta|banco|usuário|senha|biblioteca`. **Use apenas bancos de teste:** os testes criam e apagam tabelas.

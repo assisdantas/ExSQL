@@ -8,13 +8,14 @@ unit uconnstore;
 interface
 
 uses
-  Contnrs, uconnfactory;
+  Contnrs, udbtypes;
 
 { O chamador é dono da lista; os itens (TConnectionInfo) não são liberados com ela. }
 function LoadConnectionInfos: TObjectList;
 procedure InsertConnection(aInfo: TConnectionInfo);
 { Mantém a senha gravada quando aInfo.aPassword está vazio. }
 procedure UpdateConnection(aInfo: TConnectionInfo);
+procedure SetConnectionFavorite(aCodConn: Integer; aFavorite: Boolean);
 procedure DeleteConnection(aCodConn: Integer);
 
 implementation
@@ -57,6 +58,8 @@ begin
   SetText(aQuery, 'HOST', aInfo.aHost);
   SetText(aQuery, 'CHARSET', aInfo.aCharset);
   SetText(aQuery, 'USER', aInfo.aUser);
+  SetText(aQuery, 'GROUPNAME', aInfo.aGroup);
+  aQuery.ParamByName('FAVORITE').AsInteger := Ord(aInfo.aFavorite);
   if aInfo.aPort > 0 then
     aQuery.ParamByName('PORT').AsInteger := aInfo.aPort
   else
@@ -69,7 +72,7 @@ var
   Info: TConnectionInfo;
 begin
   Result := TObjectList.Create(False);
-  Query := NewQuery('SELECT * FROM CONNECTION');
+  Query := NewQuery('SELECT * FROM CONNECTION ORDER BY FAVORITE DESC, NAME COLLATE NOCASE, CODCONN');
   try
     Query.Open;
     while not Query.EOF do
@@ -85,6 +88,8 @@ begin
       Info.aCharset := Query.FieldByName('CHARSET').AsString;
       Info.aUser := Query.FieldByName('USER').AsString;
       Info.aPassword := Query.FieldByName('PASSWORD').AsString;
+      Info.aGroup := Query.FieldByName('GROUPNAME').AsString;
+      Info.aFavorite := Query.FieldByName('FAVORITE').AsInteger <> 0;
       Info.aCodType := Query.FieldByName('CODTYPE').AsInteger;
       Query.Next;
     end;
@@ -97,8 +102,8 @@ procedure InsertConnection(aInfo: TConnectionInfo);
 var
   Query: TSQLQuery;
 begin
-  Query := NewQuery('INSERT INTO CONNECTION (NAME, DATABASE, HOST, PORT, LIBRARY, CHARSET, USER, PASSWORD, CODTYPE) ' +
-    'VALUES (:NAME, :DATABASE, :HOST, :PORT, :LIBRARY, :CHARSET, :USER, :PASSWORD, :CODTYPE)');
+  Query := NewQuery('INSERT INTO CONNECTION (NAME, DATABASE, HOST, PORT, LIBRARY, CHARSET, USER, PASSWORD, CODTYPE, GROUPNAME, FAVORITE) ' +
+    'VALUES (:NAME, :DATABASE, :HOST, :PORT, :LIBRARY, :CHARSET, :USER, :PASSWORD, :CODTYPE, :GROUPNAME, :FAVORITE)');
   try
     SetCommonParams(Query, aInfo);
     SetText(Query, 'PASSWORD', aInfo.aPassword);
@@ -118,12 +123,26 @@ begin
   if aInfo.aPassword <> '' then
     PasswordClause := ', PASSWORD = :PASSWORD';
   Query := NewQuery('UPDATE CONNECTION SET NAME = :NAME, DATABASE = :DATABASE, HOST = :HOST, PORT = :PORT, ' +
-    'LIBRARY = :LIBRARY, CHARSET = :CHARSET, USER = :USER' + PasswordClause + ' WHERE CODCONN = :CODCONN');
+    'LIBRARY = :LIBRARY, CHARSET = :CHARSET, USER = :USER, GROUPNAME = :GROUPNAME, FAVORITE = :FAVORITE' + PasswordClause + ' WHERE CODCONN = :CODCONN');
   try
     SetCommonParams(Query, aInfo);
     if PasswordClause <> '' then
       Query.ParamByName('PASSWORD').AsString := aInfo.aPassword;
     Query.ParamByName('CODCONN').AsInteger := aInfo.aCodConn;
+    ExecAndCommit(Query);
+  finally
+    Query.Free;
+  end;
+end;
+
+procedure SetConnectionFavorite(aCodConn: Integer; aFavorite: Boolean);
+var
+  Query: TSQLQuery;
+begin
+  Query := NewQuery('UPDATE CONNECTION SET FAVORITE = :FAVORITE WHERE CODCONN = :CODCONN');
+  try
+    Query.ParamByName('FAVORITE').AsInteger := Ord(aFavorite);
+    Query.ParamByName('CODCONN').AsInteger := aCodConn;
     ExecAndCommit(Query);
   finally
     Query.Free;

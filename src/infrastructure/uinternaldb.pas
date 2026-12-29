@@ -14,7 +14,7 @@ type
   EInternalDatabase = class(Exception);
 
 const
-  SCHEMA_VERSION = 1;
+  SCHEMA_VERSION = 2;
 
 var
   MainConn: TSQLite3Connection;
@@ -31,7 +31,7 @@ procedure CloseInternalDatabase;
 implementation
 
 uses
-  Classes, ucredentials, ulegacycipher;
+  Classes, sqlite3dyn, ucredentials, ulegacycipher;
 
 var
   LibLoader: TSQLDBLibraryLoader;
@@ -45,6 +45,10 @@ begin
     LibLoader.LibraryName := aFileName;
     LibLoader.Enabled := True;
     LibLoader.LoadLibrary;
+    { O SQLDB usa sqlite3_prepare, que falha com "database schema has changed"
+      quando outra conexão altera a estrutura. A versão nova, de mesma
+      assinatura, prepara o comando de novo sozinha. }
+    Pointer(sqlite3_prepare) := Pointer(sqlite3_prepare_v2);
   except
     on E: Exception do
     begin
@@ -120,6 +124,12 @@ begin
   ReprotectPasswords(aConn, aTrans);
 end;
 
+procedure MigrateToVersion2(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
+begin
+  aConn.ExecuteDirect('ALTER TABLE connection ADD COLUMN groupname TEXT', aTrans);
+  aConn.ExecuteDirect('ALTER TABLE connection ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0', aTrans);
+end;
+
 procedure UpgradeSchema(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
 var
   Version: Integer;
@@ -132,6 +142,8 @@ begin
   try
     if Version < 1 then
       MigrateToVersion1(aConn, aTrans);
+    if Version < 2 then
+      MigrateToVersion2(aConn, aTrans);
     if Version < SCHEMA_VERSION then
       aConn.ExecuteDirect('PRAGMA user_version = ' + IntToStr(SCHEMA_VERSION), aTrans);
     if aTrans.Active then aTrans.Commit;

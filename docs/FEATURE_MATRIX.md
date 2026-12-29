@@ -1,6 +1,6 @@
 # Matriz de funcionalidades
 
-Situação após a Fase 1. "Testado" inclui os testes automatizados com SQLite.
+Situação após a Fase 4. "Testado" inclui os testes automatizados.
 
 | Estado | Significado |
 |---|---|
@@ -26,32 +26,20 @@ Os códigos `D` remetem a [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md).
 
 | Funcionalidade | Estado | Observação |
 |---|---|---|
-| Criar | Com defeito | D05 |
-| Editar | Com defeito | D06 |
-| Excluir | Com defeito | D07 |
-| Duplicar | Com defeito | Aceita nome repetido, D05 |
-| Conectar | Com defeito | D05, D06; bloqueia a tela |
-| Desconectar | Com defeito | Avisa sobre pendências; D07, D18 |
-| Biblioteca do driver | Com defeito | O valor é salvo e ignorado, D13 |
-| Testar conexão, reconectar, favoritos e grupos | Ausente | |
+| Criar, editar, excluir e duplicar | Testado | Identificadas pelo código do cadastro; nomes iguais não se confundem |
+| Conectar, desconectar e reconectar | Testado | Em segundo plano; avisa sobre pendências |
+| Testar conexão | Testado | Mostra a versão do servidor quando o driver informa |
+| Grupos e favoritas | Testado | |
+| Biblioteca do driver | Testado | Opcional; uma por tipo de banco enquanto o ExSQL está aberto |
 
-### Conectores
-
-Existe código de configuração para os oito tipos. **Somente o SQLite foi exercitado pela tela principal; nenhum servidor foi validado.**
-
-| Tipo | Biblioteca cliente neste ambiente |
-|---|---|
-| SQLite | Incluída no projeto |
-| Oracle | `oci.dll` encontrada |
-| PostgreSQL, MySQL, MariaDB, Firebird, SQL Server | Não encontrada no `PATH` |
-| ODBC | Não verificada |
+Os conectores validados estão em [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
 
 ## Explorador
 
 | Funcionalidade | Estado | Observação |
 |---|---|---|
-| Listar tabelas | Implementado | Falha aparece somente no log |
-| Listar colunas e tipos | Com defeito | Nome sem delimitador, D15 |
+| Listar tabelas, colunas e tipos | Testado | Em segundo plano, com cache; "Atualizar objetos" recarrega |
+| Tabelas de outros schemas | Parcial | O nome não inclui o schema, D15 |
 | Schemas, views, índices, chaves, procedures e demais objetos | Ausente | |
 | Gerar SELECT, copiar nome e obter DDL | Ausente | |
 
@@ -59,39 +47,44 @@ Existe código de configuração para os oito tipos. **Somente o SQLite foi exer
 
 | Funcionalidade | Estado | Observação |
 |---|---|---|
-| Várias abas | Com defeito | D03 |
-| Realce de sintaxe | Parcial | Dialeto Sybase fixo para todos os bancos |
-| Autocompletar | Parcial | Lista tabelas e colunas, sem contexto; D11 |
-| Seleção automática de bloco | Testado | Digitar não substitui mais o bloco |
-| Abrir arquivo | Com defeito | Substitui o conteúdo sem avisar, D10 |
-| Salvar | Com defeito | D10 |
-| Desfazer, refazer, copiar, colar e recortar | Implementado | |
-| Trocar fonte | Parcial | Não é mantida após fechar |
-| Localizar, substituir, formatar, comentar e recuperar documentos | Ausente | |
+| Várias abas | Testado | Uma sessão no banco por aba |
+| Realce de sintaxe | Implementado | Dialeto conforme o banco; ODBC usa o padrão |
+| Autocompletar | Testado | Tabelas, colunas e apelidos do comando atual |
+| Seleção automática de bloco | Testado | |
+| Abrir e salvar arquivo | Testado | Um arquivo por aba; preserva codificação e quebras de linha |
+| Aviso de texto não salvo | Testado | Ao fechar a aba ou o aplicativo |
+| Recuperar documentos | Testado | Cópia a cada 10 segundos, oferecida após encerramento inesperado |
+| Localizar, próximo e anterior | Testado | |
+| Substituir e ir para linha | Implementado | |
+| Formatar SQL | Testado | Só consultas e comandos de dados; rotinas ficam como estão |
+| Comentar e descomentar | Testado | |
+| Recuo | Implementado | |
+| Atalhos configuráveis | Testado | Em Editar > Preferências |
+| Trocar fonte | Implementado | Mantida após fechar |
 
 ## Execução e transações
 
 | Funcionalidade | Estado | Observação |
 |---|---|---|
-| Executar tudo ou a seleção | Testado | Preserva alterações pendentes |
-| Executar script | Parcial | Preserva alterações; mostra só o último SELECT |
-| Execução em segundo plano | Parcial | Uma por vez no aplicativo |
-| Cancelar | Com defeito | D08 |
-| Tempo de execução e linhas afetadas | Implementado | |
-| Resultado de EXPLAIN, SHOW, VALUES e RETURNING | Com defeito | D12 |
+| Executar seleção, instrução atual ou script | Testado | F5, Ctrl+Enter e Shift+F5 |
+| Um resultado por instrução | Testado | Para no primeiro erro e destaca a linha |
+| Execuções simultâneas | Testado | Uma por aba |
+| Cancelar | Testado | Depende do driver; sem suporte, é possível abandonar a execução |
+| Tempo de execução e linhas afetadas | Testado | Por instrução |
+| Resultado de EXPLAIN, SHOW, VALUES e RETURNING | Testado | |
 | COMMIT e ROLLBACK | Testado | Pelos botões ou digitados |
-| Aviso ao fechar aba com alterações | Implementado | |
-| Aviso ao fechar o aplicativo com alterações | Testado | |
-| Autocommit | Ausente | |
+| Autocommit | Testado | Por aba; padrão nas preferências |
+| Aviso ao fechar com alterações | Testado | |
 | Aviso para comandos destrutivos | Ausente | |
 
 ## Resultados, exportação e histórico
 
 | Funcionalidade | Estado | Observação |
 |---|---|---|
-| Grade de resultados | Implementado | |
-| Ordenar por coluna | Testado | Com LIMIT, a ordem muda quais linhas aparecem |
-| Exportar CSV | Parcial | Bloqueia a tela em resultados grandes |
+| Grade de resultados | Testado | Somente leitura; continua disponível após o Commit |
+| Limite de linhas | Testado | 1.000 por padrão; "Carregar todas" refaz a consulta |
+| Ordenar por coluna | Testado | Refaz a consulta; com LIMIT, muda quais linhas aparecem |
+| Exportar CSV | Parcial | Bloqueia a tela em resultados grandes; avisa se o resultado está limitado |
 | JSON, XLSX, HTML, XML e SQL INSERT | Ausente | |
 | Filtrar e pesquisar no resultado | Ausente | |
 | Histórico por conexão | Com defeito | D16; só registra sucesso |
@@ -102,6 +95,6 @@ Existe código de configuração para os oito tipos. **Somente o SQLite foi exer
 | Funcionalidade | Estado | Observação |
 |---|---|---|
 | Proteção de senhas | Testado | DPAPI; somente Windows |
-| Testes automatizados | Parcial | 36 testes; sem servidores |
+| Testes automatizados | Testado | 77 locais e mais 9 por servidor configurado |
 | Integração contínua | Ausente | |
 | Instalador e pacotes | Ausente | |

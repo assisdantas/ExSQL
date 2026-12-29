@@ -5,7 +5,8 @@ program exsql_tests;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, Classes, SysUtils, fpcunit, testregistry,
-  upaths, uinternaldb, test_sqltext, test_queryexec, test_internaldb, test_blockselector, test_mainform;
+  upaths, uinternaldb, test_sqltext, test_queryexec, test_editor, test_internaldb,
+  test_blockselector, test_mainform, test_servers;
 
 procedure PrintFailures(aList: TFPList; const aKind: String);
 var

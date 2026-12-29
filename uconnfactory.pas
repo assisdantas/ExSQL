@@ -2,279 +2,257 @@ unit uconnfactory;
 
 {$mode ObjFPC}{$H+}
 
+{ Cria conexões SQLDB a partir dos dados cadastrados. Cada chamada devolve uma
+  conexão física nova: conexões nunca são compartilhadas entre abas. }
+
 interface
 
 uses
-  Classes, SysUtils, SQLDB, SQLDBLib, DB, MSSQLConn, PQConnection, OracleConnection, ODBCConn, SQLite3Conn, IBConnection,
-  mysql80conn, Contnrs, Generics.Collections;
+  SysUtils, SQLDB, udbtypes;
 
 type
+  EClientLibrary = class(Exception);
 
-{ TDBType }
-
-TDBType = (
-  dbMSSQL = 1,
-  dbFirebird = 2,
-  dbPostgres = 3,
-  dbMySQL = 4,
-  dbMariaDB = 5,
-  dbSQLite3 = 6,
-  dbOracle = 7,
-  dbODBC = 8
-);
-
-{ TConnectionInfo }
-
-TConnectionInfo = class
-  public
-    aCodConn, aCodType, aPort: Integer;
-    aName, aHost, aDatabase, aLibrary, aCharset, aUser, aPassword: String;
-end;
-
-{ Dictionary }
-TDict = specialize TDictionary<String, TCustomConnection>;
-
-{ TConnectionManager }
-
-TConnectionManager = class
-private
-  FConnections: TFPHashObjectList;
-  FActiveConnections: TDict;
-public
-  constructor Create;
-  destructor Destroy; override;
-
-  function GetOrCreateConnection(Info: TConnectionInfo): TCustomConnection;
-  function DisconnectByName(ConnectionName: String): Boolean;
-  function GetActiveConnection(ConnectionName: String): TCustomConnection;
-  function IsConnected(ConnectionName: String): Boolean;
-  procedure CloseAll;
-
-  property DictActiveConnections: TDict read FActiveConnections;
-end;
-
-function GenerateUniqueKey(aName: String): String;
-
-var
-  GlobalConnManager: TConnectionManager;
+function CreateDBConnection(aInfo: TConnectionInfo): TSQLConnection;
+{ Carrega a biblioteca informada na conexão. A SQLDB mantém uma única
+  biblioteca por tipo de banco em todo o processo. }
+procedure LoadClientLibrary(aInfo: TConnectionInfo);
+{ Impede que a biblioteca seja descarregada quando a última conexão fechar.
+  Chamar depois de conectar. }
+procedure HoldClientLibrary(aType: TDBType);
+{ Nome de tabela ou coluna, como veio do catálogo, entre os delimitadores do banco. }
+function QuoteIdentifier(aType: TDBType; const aName: String): String;
 
 implementation
 
 uses
-  ucredentials;
+  {$IFDEF WINDOWS}Windows,{$ENDIF}
+  Classes, SyncObjs, DB, MSSQLConn, PQConnection, OracleConnection, ODBCConn, SQLite3Conn, IBConnection,
+  mysql80conn, ucredentials;
 
-function GenerateUniqueKey(aName: String): String;
+const
+  TYPE_NAMES: array[TDBType] of String =
+    ('', 'MSSQLServer', 'Firebird', 'PostgreSQL', 'MySQL 8.0', 'MySQL 8.0', 'SQLite3', 'Oracle', 'ODBC');
+
+  { Alguns drivers contam referências sem proteção entre threads. A folga evita
+    que uma contagem perdida descarregue a biblioteca em uso. }
+  LIBRARY_HOLDS = 16;
+
 var
-  GUID: TGUID;
+  LibraryLock: TCriticalSection;
+  HeldTypes: set of TDBType;
+
+function QuoteIdentifier(aType: TDBType; const aName: String): String;
 begin
-  CreateGUID(GUID);
-  Result := aName + GUIDToString(GUID);
-end;
-
-{ TConnectionManager }
-
-constructor TConnectionManager.Create;
-begin
-  inherited;
-  FConnections := TFPHashObjectList.Create(True);
-  FActiveConnections := TDict.Create;
-end;
-
-destructor TConnectionManager.Destroy;
-begin
-  if Assigned(FConnections) then
-  begin
-    CloseAll;
-    FreeAndNil(FActiveConnections);
-    FreeAndNil(FConnections);
-  end;
-  inherited Destroy;
-end;
-
-function TConnectionManager.GetOrCreateConnection(Info: TConnectionInfo
-  ): TCustomConnection;
-var
-  Key, Password: String;
-  ExistingConn: TObject;
-begin
-  if not Assigned(FConnections) then
-    raise Exception.Create('Gerenciador de conexões não inicializado');
-
-  Key := Info.aName;
-
-  if FActiveConnections.ContainsKey(Key) then
-    Exit(FActiveConnections.Items[Key]);
-
-  ExistingConn := FConnections.Find(Key);
-
-  if Assigned(ExistingConn) then
-  begin
-    if ExistingConn is TCustomConnection then
-      Exit(TCustomConnection(ExistingConn))
+  case aType of
+    dbMySQL, dbMariaDB:
+      Result := '`' + StringReplace(aName, '`', '``', [rfReplaceAll]) + '`';
+    dbMSSQL:
+      Result := '[' + StringReplace(aName, ']', ']]', [rfReplaceAll]) + ']';
+    dbODBC, dbUnknown:
+      Result := aName;
     else
-      raise Exception.Create('Objeto de conexão inválido encontrado');
+      Result := '"' + StringReplace(aName, '"', '""', [rfReplaceAll]) + '"';
+  end;
+end;
+
+procedure PreloadLibrary(const aFileName: String);
+{$IFDEF WINDOWS}
+var
+  Code: DWORD;
+begin
+  { Com o caminho completo, as dependências da biblioteca (ex.: OpenSSL) são
+    procuradas na pasta dela, e não na do ExSQL. }
+  if LoadLibraryExW(PWideChar(UTF8Decode(aFileName)), 0, LOAD_WITH_ALTERED_SEARCH_PATH) <> 0 then Exit;
+  Code := GetLastError;
+  if Code = ERROR_BAD_EXE_FORMAT then
+    raise EClientLibrary.CreateFmt('A biblioteca "%s" não é de %d bits, como este ExSQL.',
+      [aFileName, SizeOf(Pointer) * 8]);
+  raise EClientLibrary.CreateFmt('Não foi possível carregar a biblioteca "%s": %s',
+    [aFileName, Trim(SysErrorMessage(Code))]);
+end;
+{$ELSE}
+begin
+end;
+{$ENDIF}
+
+procedure LoadClientLibrary(aInfo: TConnectionInfo);
+var
+  Def: TConnectionDef;
+  FileName, Loaded: String;
+begin
+  if (Trim(aInfo.aLibrary) = '') or not (aInfo.DBType in DB_WITH_CLIENT_LIBRARY) then Exit;
+  FileName := Trim(aInfo.aLibrary);
+  if ExtractFilePath(FileName) <> '' then
+  begin
+    FileName := ExpandFileName(FileName);
+    if not FileExists(FileName) then
+      raise EClientLibrary.CreateFmt('A biblioteca "%s" não foi encontrada.', [FileName]);
   end;
 
-  { Lida antes de criar o objeto: se a senha não puder ser lida, nada fica pela metade. }
-  Password := UnprotectSecret(Info.aPassword);
+  LibraryLock.Enter;
+  try
+    Def := GetConnectionDef(TYPE_NAMES[aInfo.DBType]);
+    Loaded := Def.LoadedLibraryName;
+    if (Loaded <> '') and (aInfo.DBType in HeldTypes) then
+    begin
+      if not SameText(Loaded, FileName) then
+        raise EClientLibrary.CreateFmt('O ExSQL já está usando a biblioteca "%s" para este tipo de banco. ' +
+          'Reinicie o ExSQL para usar "%s".', [Loaded, FileName]);
+      Exit;
+    end;
+    PreloadLibrary(FileName);
+    Def.LoadFunction()(FileName);
+  finally
+    LibraryLock.Leave;
+  end;
+  HoldClientLibrary(aInfo.DBType);
+end;
 
-  case Info.aCodType of
-    Ord(dbMSSQL):
-      Result := TMSSQLConnection.Create(nil);
-    Ord(dbFirebird):
-      Result := TIBConnection.Create(nil);
-    Ord(dbPostgres):
-      Result := TPQConnection.Create(nil);
-    Ord(dbMySQL), Ord(dbMariaDB): // MariaDB também usa TMySQL80Connection
-      Result := TMySQL80Connection.Create(nil);
-    Ord(dbSQLite3):
-      Result := TSQLite3Connection.Create(nil);
-    Ord(dbOracle):
-      Result := TOracleConnection.Create(nil);
-    Ord(dbODBC):
-      Result := TODBCConnection.Create(nil);
+procedure HoldClientLibrary(aType: TDBType);
+var
+  Def: TConnectionDef;
+  i: Integer;
+begin
+  if not (aType in DB_WITH_CLIENT_LIBRARY) then Exit;
+  LibraryLock.Enter;
+  try
+    if aType in HeldTypes then Exit;
+    Def := GetConnectionDef(TYPE_NAMES[aType]);
+    if Def.LoadedLibraryName = '' then Exit;
+    for i := 1 to LIBRARY_HOLDS do
+      Def.LoadFunction()(Def.LoadedLibraryName);
+    Include(HeldTypes, aType);
+    { MySQL e MariaDB usam o mesmo driver. }
+    if aType in [dbMySQL, dbMariaDB] then
+      HeldTypes := HeldTypes + [dbMySQL, dbMariaDB];
+  finally
+    LibraryLock.Leave;
+  end;
+end;
+
+const
+  DB_NAMES: array[TDBType] of String = ('', 'SQLServer', 'Firebird', 'PostgreSQL', 'MySQL', 'MariaDB', 'SQLite',
+    'Oracle', 'ODBC');
+
+type
+  { INTEGER no SQLite tem até 64 bits, mas o driver o lê como 32 e corta o valor. }
+  TSQLite3Int64Connection = class(TSQLite3Connection)
+  protected
+    procedure AddFieldDefs(aCursor: TSQLCursor; aFieldDefs: TFieldDefs); override;
+  end;
+
+procedure TSQLite3Int64Connection.AddFieldDefs(aCursor: TSQLCursor; aFieldDefs: TFieldDefs);
+var
+  i: Integer;
+begin
+  inherited AddFieldDefs(aCursor, aFieldDefs);
+  for i := 0 to aFieldDefs.Count - 1 do
+    if aFieldDefs[i].DataType in [ftInteger, ftAutoInc] then
+      aFieldDefs[i].DataType := ftLargeint;
+end;
+
+{ Aceita o nome de um DSN ou uma lista "chave=valor;chave=valor". }
+procedure ConfigureODBC(aConn: TODBCConnection; const aDatabase: String);
+var
+  Parts: TStringList;
+  i: Integer;
+begin
+  if Pos('=', aDatabase) = 0 then
+  begin
+    aConn.DatabaseName := aDatabase;
+    Exit;
+  end;
+  Parts := TStringList.Create;
+  try
+    Parts.StrictDelimiter := True;
+    Parts.Delimiter := ';';
+    Parts.DelimitedText := aDatabase;
+    for i := 0 to Parts.Count - 1 do
+      if SameText(Trim(Parts.Names[i]), 'DRIVER') then
+        aConn.Driver := StringReplace(StringReplace(Trim(Parts.ValueFromIndex[i]), '{', '', []), '}', '', [])
+      else if SameText(Trim(Parts.Names[i]), 'DSN') then
+        aConn.DatabaseName := Trim(Parts.ValueFromIndex[i])
+      else if Trim(Parts[i]) <> '' then
+        aConn.Params.Add(Trim(Parts[i]));
+  finally
+    Parts.Free;
+  end;
+end;
+
+function CreateDBConnection(aInfo: TConnectionInfo): TSQLConnection;
+var
+  Password, Host, Charset: String;
+begin
+  { Lida antes de criar o objeto: se a senha não puder ser lida, nada fica pela metade. }
+  Password := UnprotectSecret(aInfo.aPassword);
+  LoadClientLibrary(aInfo);
+
+  Host := aInfo.aHost;
+  Charset := aInfo.aCharset;
+  case aInfo.DBType of
+    dbMSSQL: Result := TMSSQLConnection.Create(nil);
+    dbFirebird: Result := TIBConnection.Create(nil);
+    dbPostgres: Result := TPQConnection.Create(nil);
+    dbMySQL, dbMariaDB: Result := TMySQL80Connection.Create(nil);
+    dbSQLite3: Result := TSQLite3Int64Connection.Create(nil);
+    dbOracle: Result := TOracleConnection.Create(nil);
+    dbODBC: Result := TODBCConnection.Create(nil);
     else
       raise Exception.Create('Tipo de conexão não suportado.');
   end;
 
-  if Result is TMSSQLConnection then
-  begin
-    { TMSSQLConnection não expõe uma propriedade Port própria; a porta é embutida
-      no HostName no formato 'servidor:porta' (suportado nativamente pelo driver). }
-    if Info.aPort > 0 then
-      TMSSQLConnection(Result).HostName := Info.aHost + ':' + IntToStr(Info.aPort)
-    else
-      TMSSQLConnection(Result).HostName := Info.aHost;
-    TMSSQLConnection(Result).DatabaseName := Info.aDatabase;
-    TMSSQLConnection(Result).UserName := Info.aUser;
-    TMSSQLConnection(Result).Password := Password;
-    if Info.aCharset <> '' then
-      TMSSQLConnection(Result).CharSet := Info.aCharset;
-  end
-  else if Result is TIBConnection then
-  begin
-    TIBConnection(Result).HostName := Info.aHost;
-    TIBConnection(Result).DatabaseName := Info.aDatabase;
-    TIBConnection(Result).UserName := Info.aUser;
-    TIBConnection(Result).Password := Password;
-    TIBConnection(Result).Port := Info.aPort;
-    if Info.aCharset <> '' then
-      TIBConnection(Result).CharSet := Info.aCharset;
-  end
-  else if Result is TPQConnection then
-  begin
-    { TPQConnection não expõe Port como propriedade pública; a porta é passada
-      via Params, que é repassado como parâmetro de conexão bruto ao libpq. }
-    TPQConnection(Result).HostName := Info.aHost;
-    TPQConnection(Result).DatabaseName := Info.aDatabase;
-    TPQConnection(Result).UserName := Info.aUser;
-    TPQConnection(Result).Password := Password;
-    if Info.aCharset <> '' then
-      TPQConnection(Result).CharSet := Info.aCharset;
-    if Info.aPort > 0 then
-      TPQConnection(Result).Params.Add('port=' + IntToStr(Info.aPort));
-  end
-  else if Result is TMySQL80Connection then
-  begin
-    TMySQL80Connection(Result).HostName := Info.aHost;
-    TMySQL80Connection(Result).DatabaseName := Info.aDatabase;
-    TMySQL80Connection(Result).UserName := Info.aUser;
-    TMySQL80Connection(Result).Password := Password;
-    if Info.aCharset <> '' then
-      TMySQL80Connection(Result).CharSet := Info.aCharset;
-    if Info.aPort > 0 then
-      TMySQL80Connection(Result).Port := Info.aPort;
-  end
-  else if Result is TOracleConnection then
-  begin
-    { TOracleConnection monta a EZ connect string como '//HostName/DatabaseName';
-      a porta, quando informada, entra no HostName como 'servidor:porta'. }
-    if Info.aPort > 0 then
-      TOracleConnection(Result).HostName := Info.aHost + ':' + IntToStr(Info.aPort)
-    else
-      TOracleConnection(Result).HostName := Info.aHost;
-    TOracleConnection(Result).DatabaseName := Info.aDatabase;
-    TOracleConnection(Result).UserName := Info.aUser;
-    TOracleConnection(Result).Password := Password;
-  end
-  else if Result is TODBCConnection then
-  begin
-    { TODBCConnection ignora HostName/Port: DatabaseName é o nome do DSN configurado
-      no sistema (ODBC Data Source Administrator). }
-    TODBCConnection(Result).DatabaseName := Info.aDatabase;
-    TODBCConnection(Result).UserName := Info.aUser;
-    TODBCConnection(Result).Password := Password;
-  end
-  else if Result is TSQLite3Connection then
-  begin
-    TSQLite3Connection(Result).DatabaseName := Info.aDatabase;
-    if Info.aCharset <> '' then
-      TSQLite3Connection(Result).CharSet := Info.aCharset;
-  end;
-
   try
-    FConnections.Add(Key, Result);
-    FActiveConnections.Add(Key, Result);
+    { O SQLDB põe este nome no início das mensagens de erro. }
+    Result.Name := DB_NAMES[aInfo.DBType];
+    Result.DatabaseName := aInfo.aDatabase;
+    case aInfo.DBType of
+      dbMSSQL, dbOracle:
+        { Estes drivers recebem a porta junto do servidor. }
+        if aInfo.aPort > 0 then
+          Host := Host + ':' + IntToStr(aInfo.aPort);
+      dbFirebird:
+        begin
+          TIBConnection(Result).Port := aInfo.aPort;
+          if Charset = '' then Charset := 'UTF8';
+        end;
+      dbPostgres:
+        begin
+          if aInfo.aPort > 0 then
+            Result.Params.Add('port=' + IntToStr(aInfo.aPort));
+          Result.Params.Add('connect_timeout=15');
+          if Charset = '' then Charset := 'UTF8';
+        end;
+      dbMySQL, dbMariaDB:
+        begin
+          if aInfo.aPort > 0 then
+            TMySQL80Connection(Result).Port := aInfo.aPort;
+          if Charset = '' then Charset := 'utf8mb4';
+        end;
+      dbODBC:
+        begin
+          Result.DatabaseName := '';
+          ConfigureODBC(TODBCConnection(Result), aInfo.aDatabase);
+        end;
+    end;
+    if aInfo.DBType <> dbSQLite3 then
+    begin
+      Result.HostName := Host;
+      Result.UserName := aInfo.aUser;
+      Result.Password := Password;
+    end;
+    if (Charset <> '') and not (aInfo.DBType in [dbOracle, dbODBC]) then
+      Result.CharSet := Charset;
   except
-    on E: Exception do
-    begin
-      Result.Free;
-      raise Exception.Create('Falha ao adicionar conexão: ' + E.Message);
-    end;
+    Result.Free;
+    raise;
   end;
 end;
 
-function TConnectionManager.DisconnectByName(ConnectionName: String): Boolean;
-var
-  Conn: TCustomConnection;
-  i: Integer;
-begin
-  Result := False;
-  if FActiveConnections.TryGetValue(ConnectionName, Conn) then
-  begin
-    if Conn.Connected then
-      Conn.Connected := False;
-    FActiveConnections.Remove(ConnectionName);
+initialization
+  LibraryLock := TCriticalSection.Create;
 
-    i := FConnections.FindIndexOf(ConnectionName);
-    if i >= 0 then
-      FConnections.Delete(i);
-
-    Result := True;
-  end;
-end;
-
-function TConnectionManager.GetActiveConnection(ConnectionName: String
-  ): TCustomConnection;
-begin
-  if not FActiveConnections.TryGetValue(ConnectionName, Result) then
-    Result := nil;
-end;
-
-function TConnectionManager.IsConnected(ConnectionName: String): Boolean;
-var
-  Conn: TCustomConnection;
-begin
-  Conn := GetActiveConnection(ConnectionName);
-  Result := Assigned(Conn) and Conn.Connected;
-end;
-
-procedure TConnectionManager.CloseAll;
-var
-  i: Integer;
-begin
-  if Assigned(FConnections) then
-  begin
-    for i := 0 to FConnections.Count - 1 do
-    begin
-      if FConnections.Items[i] is TCustomConnection then
-      begin
-        if TCustomConnection(FConnections.Items[i]).Connected then
-          TCustomConnection(FConnections.Items[i]).Connected := False;
-      end;
-    end;
-    FConnections.Clear; // Remove todas as conexões
-  end;
-end;
+finalization
+  LibraryLock.Free;
 
 end.

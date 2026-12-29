@@ -2,17 +2,18 @@
 
 Os números de linha se referem ao commit auditado, `7b526db`.
 
-## Situação após a Fase 1
+## Situação após a Fase 4
 
 | Itens | Situação |
 |---|---|
-| D01, D02, D04, D09, D14 | Corrigidos, com testes automatizados |
+| D01 a D14, D17, D18 e D19 | Corrigidos |
+| D15 | Parcial: o nome é delimitado; tabelas de outros schemas ficam para a Fase 5 |
+| D16 | Aberto, Fase 6 |
 | S01 | Corrigido no Windows com DPAPI. A chave antiga continua em `ulegacycipher.pas`, só para migrar senhas |
-| S02, T01, T02, T03, T06, T07, T11 | Corrigidos |
+| S02, T01, T02, T03, T05, T06, T07, T11 | Corrigidos |
 | S04 | Parcial: a senha sai do formulário ao fechar; a SQLDB ainda a mantém na conexão aberta |
-| T04, T05 | Parcial: execução, análise de SQL e banco interno saíram das telas; metadados e exportação continuam em `umain.pas`, e `umain` e `ucreateconn` ainda se referenciam |
+| T04 | Parcial: só a exportação CSV continua em `umain.pas` |
 | T08 | Parcial: código sem uso removido; a pasta `bcrypt/` permanece |
-| D07 | Parcial: desconectar ou excluir avisa sobre pendências, é impedido durante execução, e a aba desconectada não causa mais erro |
 | Demais | Abertos |
 
 **Evidência:** *teste* indica comportamento reproduzido em programa isolado com SQLDB e SQLite, ou em compilação; *leitura* indica conclusão pelo código, a confirmar pela interface durante a correção.

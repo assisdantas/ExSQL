@@ -51,6 +51,7 @@ begin
   SplashScreen.Hide;
   FreeAndNil(SplashScreen);
 
+  frmMain.RecoverDocuments;
   Application.Run;
   except
     on E: Exception do

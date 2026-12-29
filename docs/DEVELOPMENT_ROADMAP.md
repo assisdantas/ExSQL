@@ -18,11 +18,11 @@ Objetivo: impedir perda de dados e permitir compilar e testar com segurança.
 
 Pendências levadas adiante:
 
-- Mover metadados e exportação para serviços, nas Fases 4 a 6: T04.
+- Mover a exportação para um serviço, na Fase 6: T04.
 - Decidir sobre a remoção da pasta `bcrypt/`: T08.
 - Proteção de senhas no Linux, antes do pacote Linux: S01.
 
-## Fase 2 — Conectividade
+## Fase 2 — Conectividade (concluída)
 
 - Identificar conexões por `codconn` e recriá-las após edição ou falha: D05, D06.
 - Uma conexão física por aba: D03, D07.
@@ -30,13 +30,15 @@ Pendências levadas adiante:
 - Testar conexão, reconectar, agrupar e marcar favoritas.
 - Validar cada conector: conexão, execução, metadados e transação.
 
-## Fase 3 — Editor
+Pendência: SQL Server e Oracle não foram validados, por falta de ambiente de teste e biblioteca cliente. Ver [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
+
+## Fase 3 — Editor (concluída)
 
 - Arquivo por aba, alterações pendentes e recuperação: D10.
 - Autocompletar em segundo plano, com cache e contexto: D11.
 - Dialeto por conexão, localizar e substituir, formatar, comentar e atalhos.
 
-## Fase 4 — Execução
+## Fase 4 — Execução (concluída)
 
 - Cancelamento próprio de cada driver: D08.
 - Execuções simultâneas em abas diferentes.

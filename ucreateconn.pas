@@ -5,8 +5,8 @@ unit ucreateconn;
 interface
 
 uses
-  Classes, SysUtils, StrUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls,
-  StdCtrls, Buttons, uconnfactory;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls,
+  StdCtrls, Buttons, udbtypes;
 
 type
 
@@ -15,7 +15,10 @@ type
   TfrmCreateConn = class(TForm)
     Button1: TButton;
     Button2: TButton;
+    btnTest: TButton;
     cbbType: TComboBox;
+    cbbGroup: TComboBox;
+    chkFavorite: TCheckBox;
     grpbDatabase: TGroupBox;
     grpbRegister: TGroupBox;
     grpbCredentials: TGroupBox;
@@ -27,25 +30,33 @@ type
     edtUser: TLabeledEdit;
     edtPassword: TLabeledEdit;
     edtLibrary: TLabeledEdit;
+    lblGroup: TLabel;
     OpenDialog1: TOpenDialog;
     btnOpenLibrary: TSpeedButton;
     btnOpenDatabase: TSpeedButton;
     procedure Button1Click(Sender: TObject);
     procedure Button2Click(Sender: TObject);
+    procedure btnTestClick(Sender: TObject);
     procedure btnOpenLibraryClick(Sender: TObject);
     procedure btnOpenDatabaseClick(Sender: TObject);
     procedure cbbTypeChange(Sender: TObject);
+    procedure FormCreate(Sender: TObject);
     procedure FormHide(Sender: TObject);
     procedure FormShow(Sender: TObject);
   private
+    { Dados gravados da conexão em edição; nil ao criar. }
+    FEditing: TConnectionInfo;
+    { Teste em andamento cujo resultado ainda interessa. }
+    FTest: TObject;
     procedure OpenFile(EditBox: TLabeledEdit);
-    procedure SaveConn;
-    procedure ClearAllFields;
-    procedure FormClearFields(Container: TGroupBox);
-    function HasEmptyField(Container: TGroupBox): Boolean;
+    procedure FillFields(aInfo: TConnectionInfo);
+    function SelectedType: TDBType;
+    function CheckRequired: Boolean;
+    function BuildInfo: TConnectionInfo;
+    procedure TestFinished(Sender: TObject);
   public
-    Editing: Boolean;
-    EditingCodConn: Integer;
+    { Abre para criar (aInfo = nil) ou editar. Devolve True se gravou. }
+    function EditConnection(aInfo: TConnectionInfo; aGroups: TStrings): Boolean;
   end;
 
 var
@@ -56,78 +67,128 @@ implementation
 {$R *.lfm}
 
 uses
-  uconnstore, ucredentials, umain;
+  uconnstore, ucredentials, udbsession;
 
 { TfrmCreateConn }
+
+function TfrmCreateConn.EditConnection(aInfo: TConnectionInfo; aGroups: TStrings): Boolean;
+begin
+  FEditing := aInfo;
+  try
+    cbbGroup.Items.Assign(aGroups);
+    Result := ShowModal = mrOK;
+  finally
+    FEditing := nil;
+  end;
+end;
+
+procedure TfrmCreateConn.FormCreate(Sender: TObject);
+begin
+  edtLibrary.ShowHint := True;
+  edtDatabase.ShowHint := True;
+end;
+
+procedure TfrmCreateConn.FormShow(Sender: TObject);
+begin
+  FillFields(FEditing);
+  cbbType.Enabled := not Assigned(FEditing);
+  if Assigned(FEditing) then
+    Caption := 'Editar conexão'
+  else
+    Caption := 'Criar conexão';
+  cbbTypeChange(cbbType);
+end;
+
+procedure TfrmCreateConn.FormHide(Sender: TObject);
+begin
+  { A senha digitada não deve permanecer na tela depois de fechada. }
+  edtPassword.Clear;
+  FTest := nil;
+  btnTest.Enabled := True;
+  btnTest.Caption := '&Testar conexão';
+end;
+
+procedure TfrmCreateConn.FillFields(aInfo: TConnectionInfo);
+var
+  Empty: TConnectionInfo;
+  i: Integer;
+begin
+  Empty := nil;
+  if not Assigned(aInfo) then
+  begin
+    Empty := TConnectionInfo.Create;
+    aInfo := Empty;
+  end;
+  try
+    cbbType.ItemIndex := -1;
+    for i := 0 to cbbType.Items.Count - 1 do
+      if PtrInt(cbbType.Items.Objects[i]) = aInfo.aCodType then
+        cbbType.ItemIndex := i;
+    edtLibrary.Text := aInfo.aLibrary;
+    edtCharset.Text := aInfo.aCharset;
+    edtName.Text := aInfo.aName;
+    edtHost.Text := aInfo.aHost;
+    edtPort.Text := '';
+    if aInfo.aPort > 0 then
+      edtPort.Text := IntToStr(aInfo.aPort);
+    edtDatabase.Text := aInfo.aDatabase;
+    cbbGroup.Text := aInfo.aGroup;
+    chkFavorite.Checked := aInfo.aFavorite;
+    edtUser.Text := aInfo.aUser;
+    edtPassword.Text := '';
+    { Sem informar, a senha gravada é mantida. }
+    if aInfo.aPassword <> '' then
+      edtPassword.TextHint := '(manter a senha atual)'
+    else
+      edtPassword.TextHint := '';
+  finally
+    Empty.Free;
+  end;
+end;
+
+function TfrmCreateConn.SelectedType: TDBType;
+begin
+  Result := dbUnknown;
+  if cbbType.ItemIndex >= 0 then
+    Result := TDBType(PtrInt(cbbType.Items.Objects[cbbType.ItemIndex]));
+end;
+
+procedure TfrmCreateConn.cbbTypeChange(Sender: TObject);
+var
+  Kind: TDBType;
+  IsServer: Boolean;
+begin
+  Kind := SelectedType;
+  IsServer := not (Kind in [dbSQLite3, dbODBC]);
+  edtLibrary.Enabled := (Kind = dbUnknown) or (Kind in DB_WITH_CLIENT_LIBRARY);
+  btnOpenLibrary.Enabled := edtLibrary.Enabled;
+  edtHost.Enabled := IsServer;
+  edtPort.Enabled := IsServer;
+  edtCharset.Enabled := not (Kind in [dbOracle, dbODBC]);
+  edtUser.Enabled := Kind <> dbSQLite3;
+  edtPassword.Enabled := Kind <> dbSQLite3;
+
+  case Kind of
+    dbSQLite3: edtLibrary.Hint := 'O SQLite usa a biblioteca que acompanha o ExSQL.';
+    dbODBC: edtLibrary.Hint := 'O ODBC usa o gerenciador de drivers do sistema.';
+    else
+      edtLibrary.Hint := Format('Opcional. Biblioteca cliente de %d bits; vazio usa a encontrada no PATH.',
+        [SizeOf(Pointer) * 8]);
+  end;
+  if Kind = dbODBC then
+    edtDatabase.Hint := 'Nome do DSN ou "Driver={...};chave=valor".'
+  else
+    edtDatabase.Hint := '';
+end;
 
 procedure TfrmCreateConn.btnOpenLibraryClick(Sender: TObject);
 begin
   OpenFile(edtLibrary);
 end;
 
-procedure TfrmCreateConn.Button2Click(Sender: TObject);
-begin
-  Close;
-end;
-
-procedure TfrmCreateConn.Button1Click(Sender: TObject);
-var
-  i: Integer;
-begin
-  if cbbType.ItemIndex < 0 then
-  begin
-    MessageDlg('ExSQL',
-      'Informe o tipo de banco de dados.', mtWarning, [mbOk], 0, mbOk);
-    Exit;
-  end;
-
-  for i := 0 to frmCreateConn.ControlCount - 1 do
-  begin
-    if frmCreateConn.Controls[i] is TGroupBox then
-    begin
-      if HasEmptyField(TGroupBox(frmCreateConn.Controls[i])) then
-      Exit;
-    end;
-  end;
-  SaveConn;
-end;
-
 procedure TfrmCreateConn.btnOpenDatabaseClick(Sender: TObject);
 begin
   OpenFile(edtDatabase);
-end;
-
-procedure TfrmCreateConn.FormShow(Sender: TObject);
-begin
-  if Editing then
-    cbbType.Enabled := False
-  else
-  begin
-    cbbType.Enabled := True;
-    ClearAllFields;
-  end;
-
-  cbbTypeChange(cbbType);
-end;
-
-procedure TfrmCreateConn.cbbTypeChange(Sender: TObject);
-var
-  SelectedCodType: Integer;
-  LibraryRequired: Boolean;
-begin
-  SelectedCodType := 0;
-  if cbbType.ItemIndex >= 0 then
-    SelectedCodType := PtrInt(cbbType.Items.Objects[cbbType.ItemIndex]);
-
-  LibraryRequired := SelectedCodType in [Ord(dbSQLite3), Ord(dbODBC)];
-
-  if LibraryRequired then
-    edtLibrary.EditLabel.Caption := 'Biblioteca*'
-  else
-    edtLibrary.EditLabel.Caption := 'Biblioteca';
-
-  edtLibrary.Hint := 'Obrigatório apenas para SQLite3 e ODBC; opcional para os demais tipos de banco.';
-  edtLibrary.ShowHint := True;
 end;
 
 procedure TfrmCreateConn.OpenFile(EditBox: TLabeledEdit);
@@ -136,121 +197,115 @@ begin
     EditBox.Text := OpenDialog1.FileName;
 end;
 
-procedure TfrmCreateConn.FormHide(Sender: TObject);
+function TfrmCreateConn.CheckRequired: Boolean;
+
+  function Filled(aEdit: TLabeledEdit): Boolean;
+  begin
+    Result := Trim(aEdit.Text) <> '';
+    if Result then Exit;
+    MessageDlg('ExSQL', 'Informe o campo "' + aEdit.EditLabel.Caption + '".', mtWarning, [mbOk], 0, mbOk);
+    if aEdit.CanFocus then aEdit.SetFocus;
+  end;
+
 begin
-  { A senha digitada não deve permanecer na tela depois de fechada. }
-  edtPassword.Clear;
+  Result := SelectedType <> dbUnknown;
+  if not Result then
+  begin
+    MessageDlg('ExSQL', 'Informe o tipo de banco de dados.', mtWarning, [mbOk], 0, mbOk);
+    Exit;
+  end;
+  Result := Filled(edtName) and Filled(edtDatabase);
 end;
 
-procedure TfrmCreateConn.SaveConn;
+function TfrmCreateConn.BuildInfo: TConnectionInfo;
+begin
+  Result := TConnectionInfo.Create;
+  try
+    if Assigned(FEditing) then
+      Result.aCodConn := FEditing.aCodConn;
+    Result.aCodType := Ord(SelectedType);
+    Result.aName := Trim(edtName.Text);
+    Result.aDatabase := Trim(edtDatabase.Text);
+    Result.aHost := Trim(edtHost.Text);
+    Result.aPort := StrToIntDef(Trim(edtPort.Text), 0);
+    if edtLibrary.Enabled then
+      Result.aLibrary := Trim(edtLibrary.Text);
+    Result.aCharset := Trim(edtCharset.Text);
+    Result.aUser := edtUser.Text;
+    Result.aGroup := Trim(cbbGroup.Text);
+    Result.aFavorite := chkFavorite.Checked;
+    if edtPassword.Text <> '' then
+      Result.aPassword := ProtectSecret(edtPassword.Text);
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+procedure TfrmCreateConn.btnTestClick(Sender: TObject);
 var
   Info: TConnectionInfo;
+  Test: TConnectionTestThread;
 begin
-  Info := TConnectionInfo.Create;
+  if not CheckRequired then Exit;
+  Info := BuildInfo;
   try
-    try
-      Info.aCodConn := EditingCodConn;
-      Info.aCodType := PtrInt(cbbType.Items.Objects[cbbType.ItemIndex]);
-      Info.aName := edtName.Text;
-      Info.aDatabase := edtDatabase.Text;
-      Info.aHost := edtHost.Text;
-      if Trim(edtPort.Text) <> '' then
-        Info.aPort := StrToInt(edtPort.Text);
-      Info.aLibrary := edtLibrary.Text;
-      Info.aCharset := edtCharset.Text;
-      Info.aUser := edtUser.Text;
-      if Trim(edtPassword.Text) <> '' then
-        Info.aPassword := ProtectSecret(edtPassword.Text);
-
-      if Editing then
-        UpdateConnection(Info)
-      else
-        InsertConnection(Info);
-    except
-      on E: Exception do
-      begin
-        MessageDlg('ExSQL',
-          'Ocorreu um erro ao salvar a conexão "'+E.Message+'".',
-          mtError, [mbOk], 0, mbOk);
-        Exit;
-      end;
-    end;
+    if (Info.aPassword = '') and Assigned(FEditing) then
+      Info.aPassword := FEditing.aPassword;
+    Test := TConnectionTestThread.Create(Info, @TestFinished);
   finally
     Info.Free;
   end;
-
-  frmMain.LoadConnections;
-  MessageDlg('ExSQL',
-    StrUtils.IfThen(Editing, 'A conexão foi atualizada.', 'A conexão foi criada.'),
-    mtInformation, [mbOk], 0, mbOk);
-  Close;
+  FTest := Test;
+  btnTest.Enabled := False;
+  btnTest.Caption := 'Testando...';
+  Test.Start;
 end;
 
-procedure TfrmCreateConn.ClearAllFields;
+procedure TfrmCreateConn.TestFinished(Sender: TObject);
 var
-  i: Integer;
+  Test: TConnectionTestThread;
 begin
-  cbbType.ItemIndex := -1;
-  for i := 0 to ControlCount - 1 do
-    if Controls[i] is TGroupBox then
-      FormClearFields(TGroupBox(Controls[i]));
+  { A tela foi fechada antes da resposta. }
+  if Sender <> FTest then Exit;
+  Test := TConnectionTestThread(Sender);
+  FTest := nil;
+  btnTest.Enabled := True;
+  btnTest.Caption := '&Testar conexão';
+  if Test.ErrorMessage <> '' then
+    MessageDlg('ExSQL', 'Não foi possível conectar.' + LineEnding + LineEnding + Test.ErrorMessage,
+      mtError, [mbOk], 0, mbOk)
+  else if Test.ServerVersion <> '' then
+    MessageDlg('ExSQL', 'Conexão realizada. Versão do servidor: ' + Test.ServerVersion, mtInformation, [mbOk], 0, mbOk)
+  else
+    MessageDlg('ExSQL', 'Conexão realizada.', mtInformation, [mbOk], 0, mbOk);
 end;
 
-procedure TfrmCreateConn.FormClearFields(Container: TGroupBox);
+procedure TfrmCreateConn.Button1Click(Sender: TObject);
 var
-  i: Integer;
+  Info: TConnectionInfo;
 begin
-  for i := 0 to Container.ControlCount - 1 do
-    if Container.Controls[i] is TLabeledEdit then
-      TLabeledEdit(Container.Controls[i]).Clear;
-end;
-
-function TfrmCreateConn.HasEmptyField(Container: TGroupBox): Boolean;
-const
-  IgnoredFields: array[0..4] of string = ('edtCharset', 'edtPort', 'edtHost', 'edtUser', 'edtPassword');
-var
-  SelectedCodType: Integer;
-  LibraryRequired: Boolean;
-  i: Integer;
-  TextBox: TControl;
-  BoxName: String;
-begin
-  Result := False;
-
-  SelectedCodType := 0;
-  if cbbType.ItemIndex >= 0 then
-    SelectedCodType := PtrInt(cbbType.Items.Objects[cbbType.ItemIndex]);
-
-  { "Library" (caminho da biblioteca/driver) só faz sentido para SQLite3 (arquivo .dll do
-    driver) e ODBC (driver ODBC); para os demais é irrelevante e não deve bloquear o
-    salvamento da conexão. }
-  LibraryRequired := SelectedCodType in [Ord(dbSQLite3), Ord(dbODBC)];
-
-  for i := 0 to Container.ControlCount - 1 do
-  begin
-    if Container.Controls[i] is TLabeledEdit then
-    begin
-      TextBox := Container.Controls[i];
-      BoxName := TLabeledEdit(TextBox).Name;
-
-      if StrUtils.MatchText(BoxName, IgnoredFields) then
-        Continue;
-
-      if (BoxName = 'edtLibrary') and (not LibraryRequired) then
-        Continue;
-
-      if (Trim(TLabeledEdit(TextBox).Text) = '') then
-      begin
-        MessageDlg('ExSQL',
-          'Informe o "' + TLabeledEdit(TextBox).EditLabel.Caption + '" na caixa.',
-          mtWarning, [mbOk], 0, mbOk);
-        TLabeledEdit(TextBox).SetFocus;
-        Result := True;
-        Exit;
-      end;
+  if not CheckRequired then Exit;
+  try
+    Info := BuildInfo;
+    try
+      if Assigned(FEditing) then
+        UpdateConnection(Info)
+      else
+        InsertConnection(Info);
+    finally
+      Info.Free;
     end;
+    ModalResult := mrOK;
+  except
+    on E: Exception do
+      MessageDlg('ExSQL', 'Ocorreu um erro ao salvar a conexão "' + E.Message + '".', mtError, [mbOk], 0, mbOk);
   end;
 end;
 
-end.
+procedure TfrmCreateConn.Button2Click(Sender: TObject);
+begin
+  ModalResult := mrCancel;
+end;
 
+end.

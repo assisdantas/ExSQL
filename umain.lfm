@@ -22,7 +22,7 @@ object frmMain: TfrmMain
     Width = 1344
     Panels = <
       item
-        Width = 220
+        Width = 260
       end
       item
         Width = 50
@@ -188,34 +188,13 @@ object frmMain: TfrmMain
         ClientHeight = 671
         ClientWidth = 1089
         TabOrder = 1
-        object Panel3: TPanel
-          Left = 1
-          Height = 88
-          Top = 582
-          Width = 1087
-          Align = alBottom
-          ClientHeight = 88
-          ClientWidth = 1087
-          TabOrder = 0
-          Visible = False
-          object Memo1: TMemo
-            Left = 1
-            Height = 86
-            Top = 1
-            Width = 1085
-            Align = alClient
-            ReadOnly = True
-            ScrollBars = ssAutoBoth
-            TabOrder = 0
-          end
-        end
         object PageControl1: TPageControl
           Left = 1
-          Height = 581
+          Height = 669
           Top = 1
           Width = 1087
           Align = alClient
-          TabOrder = 1
+          TabOrder = 0
           OnChange = PageControl1Change
         end
       end
@@ -484,7 +463,7 @@ object frmMain: TfrmMain
   end
   object Timer2: TTimer
     Enabled = False
-    Interval = 3000
+    Interval = 600
     OnTimer = Timer2Timer
     Left = 621
     Top = 352
@@ -1075,7 +1054,7 @@ object frmMain: TfrmMain
     SelectedColor = clHighlight
     CaseSensitive = False
     Width = 262
-    AutoUseSingleIdent = True
+    AutoUseSingleIdent = False
     ShortCut = 16416
     EndOfTokenChr = '()[].'
     ExecCommandID = ecSynCompletionExecute
@@ -1092,6 +1071,12 @@ object frmMain: TfrmMain
     end
     object MenuItem31: TMenuItem
       Action = actDisconnect
+    end
+    object MenuItem123: TMenuItem
+      Action = actReconnect
+    end
+    object MenuItem124: TMenuItem
+      Action = actRefresh
     end
     object Separator6: TMenuItem
       Caption = '-'
@@ -1113,6 +1098,9 @@ object frmMain: TfrmMain
     end
     object MenuItem27: TMenuItem
       Action = actCopyConn
+    end
+    object MenuItem125: TMenuItem
+      Action = actFavorite
     end
   end
   object MainMenu1: TMainMenu
@@ -1162,12 +1150,48 @@ object frmMain: TfrmMain
       object MenuItem13: TMenuItem
         Action = actCut
       end
+      object MenuItem100: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem101: TMenuItem
+        Action = actFind
+      end
+      object MenuItem102: TMenuItem
+        Action = actReplace
+      end
+      object MenuItem103: TMenuItem
+        Action = actFindNext
+      end
+      object MenuItem104: TMenuItem
+        Action = actFindPrevious
+      end
+      object MenuItem105: TMenuItem
+        Action = actGoToLine
+      end
+      object MenuItem106: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem107: TMenuItem
+        Action = actToggleComment
+      end
+      object MenuItem108: TMenuItem
+        Action = actIndent
+      end
+      object MenuItem109: TMenuItem
+        Action = actUnindent
+      end
+      object MenuItem110: TMenuItem
+        Action = actFormatSQL
+      end
       object Separator4: TMenuItem
         Caption = '-'
       end
       object MenuItem14: TMenuItem
         Caption = '&Fonte'
         OnClick = MenuItem14Click
+      end
+      object MenuItem111: TMenuItem
+        Action = actPreferences
       end
     end
     object MenuItem23: TMenuItem
@@ -1184,11 +1208,41 @@ object frmMain: TfrmMain
       object MenuItem28: TMenuItem
         Action = actCopyConn
       end
+      object MenuItem112: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem113: TMenuItem
+        Action = actConnect
+      end
+      object MenuItem114: TMenuItem
+        Action = actDisconnect
+      end
+      object MenuItem115: TMenuItem
+        Action = actReconnect
+      end
+      object MenuItem116: TMenuItem
+        Action = actRefresh
+      end
+      object MenuItem117: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem118: TMenuItem
+        Action = actFavorite
+      end
+      object MenuItem119: TMenuItem
+        Action = actEditSQL
+      end
     end
     object MenuItem19: TMenuItem
       Caption = '&SQL'
       object MenuItem20: TMenuItem
         Action = actExecuteSQL
+      end
+      object MenuItem120: TMenuItem
+        Action = actExecuteCurrent
+      end
+      object MenuItem121: TMenuItem
+        Action = actScriptExecute
       end
       object MenuItem35: TMenuItem
         Action = actCancelExecution
@@ -1201,6 +1255,9 @@ object frmMain: TfrmMain
       end
       object MenuItem22: TMenuItem
         Action = actRollback
+      end
+      object MenuItem122: TMenuItem
+        Action = actAutoCommit
       end
       object Separator8: TMenuItem
         Caption = '-'
@@ -1343,6 +1400,68 @@ object frmMain: TfrmMain
       Caption = 'Cance&lar'
       Enabled = False
       OnExecute = actCancelExecutionExecute
+    end
+    object actExecuteCurrent: TAction
+      Caption = 'Executar &instrução atual'
+      ImageIndex = 9
+      OnExecute = actExecuteCurrentExecute
+    end
+    object actReconnect: TAction
+      Caption = '&Reconectar'
+      ImageIndex = 19
+      OnExecute = actReconnectExecute
+    end
+    object actRefresh: TAction
+      Caption = '&Atualizar objetos'
+      OnExecute = actRefreshExecute
+    end
+    object actFavorite: TAction
+      Caption = '&Favorita'
+      OnExecute = actFavoriteExecute
+    end
+    object actFind: TAction
+      Caption = '&Localizar...'
+      OnExecute = actFindExecute
+    end
+    object actReplace: TAction
+      Caption = 'Substit&uir...'
+      OnExecute = actReplaceExecute
+    end
+    object actFindNext: TAction
+      Caption = 'Localizar &próximo'
+      OnExecute = actFindNextExecute
+    end
+    object actFindPrevious: TAction
+      Caption = 'Localizar &anterior'
+      OnExecute = actFindPreviousExecute
+    end
+    object actGoToLine: TAction
+      Caption = '&Ir para linha...'
+      OnExecute = actGoToLineExecute
+    end
+    object actToggleComment: TAction
+      Caption = 'Co&mentar ou descomentar'
+      OnExecute = actToggleCommentExecute
+    end
+    object actIndent: TAction
+      Caption = 'Aumentar &recuo'
+      OnExecute = actIndentExecute
+    end
+    object actUnindent: TAction
+      Caption = 'Diminuir r&ecuo'
+      OnExecute = actUnindentExecute
+    end
+    object actFormatSQL: TAction
+      Caption = 'F&ormatar SQL'
+      OnExecute = actFormatSQLExecute
+    end
+    object actAutoCommit: TAction
+      Caption = 'Auto&commit'
+      OnExecute = actAutoCommitExecute
+    end
+    object actPreferences: TAction
+      Caption = 'Pre&ferências...'
+      OnExecute = actPreferencesExecute
     end
   end
   object ImageList2: TImageList
