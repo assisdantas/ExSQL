@@ -30,7 +30,7 @@ A versão vem de `exsql.lpi`, em *Opções do projeto > Informações da versão
 | Debian e Ubuntu | `scripts/package-linux.sh` | `lazbuild`, `lcl-gtk2` e `dpkg-deb` |
 | macOS | `scripts/package-macos.sh` | Um Mac; não testado |
 
-O roteiro `.github/workflows/macos.yml` gera o pacote do macOS a cada envio para a `main`.
+O roteiro `.github/workflows/macos.yml` gera o pacote do macOS a cada envio para a `main`, roda os testes e abre o programa. O Free Pascal para macOS não inclui `mssqlconn`; o roteiro mostra como compilá-lo.
 
 ## Ícones
 

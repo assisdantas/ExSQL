@@ -10,7 +10,7 @@ number() { sed -n "s/.*<$1 Value=\"\([0-9]*\)\".*/\1/p" exsql.lpi | head -n 1; }
 version="$(number MajorVersionNr).$(number MinorVersionNr).$(v=$(number RevisionNr); echo "${v:-0}")"
 arch=$(dpkg --print-architecture)
 
-lazbuild -B --ws=gtk2 --bm=Release exsql.lpi > build.log 2>&1 || { grep -E 'Error|Fatal' build.log; exit 1; }
+lazbuild -B --ws=gtk2 --bm=Release exsql.lpi > build.log 2>&1 || { grep -E 'Error:|Fatal:' build.log; exit 1; }
 rm -f build.log
 
 package=$(mktemp -d)

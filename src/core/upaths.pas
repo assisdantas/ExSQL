@@ -96,7 +96,7 @@ begin
   {$IFDEF WINDOWS}
   Result := AppDir + 'sqlite' + PathDelim + {$IFDEF CPU64}'x64'{$ELSE}'x86'{$ENDIF} + PathDelim + 'sqlite3.dll';
   {$ELSE}
-  Result := 'libsqlite3.so.0';
+  Result := {$IFDEF DARWIN}'/usr/lib/libsqlite3.dylib'{$ELSE}'libsqlite3.so.0'{$ENDIF};
   {$ENDIF}
 end;
 

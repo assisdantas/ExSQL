@@ -1,5 +1,5 @@
-# Compila o ExSQL para macOS, onde não há como testar localmente.
-# O .dmg fica nos artefatos da execução.
+# Compila o ExSQL para macOS, roda os testes e abre o programa em um Mac do GitHub.
+# O .dmg, os resultados e a foto da tela ficam nos artefatos da execução.
 name: macOS
 
 on:
@@ -18,7 +18,16 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Free Pascal
-        run: brew install fpc
+        run: |
+          brew install fpc
+          # O pacote para macOS não traz o driver do SQL Server; compila o da mesma versão.
+          units="$(dirname "$(find -L "$(brew --prefix fpc)" -name sqldb.ppu | head -n 1)")"
+          mkdir "$RUNNER_TEMP/mssql"
+          cd "$RUNNER_TEMP/mssql"
+          for file in dblib/src/dblib.pp fcl-db/src/sqldb/mssql/mssqlconn.pp; do
+            curl -fsSLO "https://gitlab.com/freepascal.org/fpc/source/-/raw/release_3_2_2/packages/$file"
+          done
+          fpc -FU"$units" mssqlconn.pp
 
       - name: Lazarus
         run: |
@@ -40,3 +49,49 @@ jobs:
           name: ExSQL-macOS
           path: dist/*.dmg
           if-no-files-found: error
+
+      - name: Compilar os testes
+        run: lazbuild -B --ws=cocoa tests/exsql_tests.lpi > build.log 2>&1 || { grep -E 'Error:|Fatal:' build.log; exit 1; }
+
+      - name: PostgreSQL
+        run: |
+          brew install postgresql@17
+          bin="$(brew --prefix postgresql@17)/bin"
+          printf 'teste' > "$RUNNER_TEMP/senha"
+          "$bin/initdb" -D "$RUNNER_TEMP/pg" -U postgres -A scram-sha-256 --pwfile="$RUNNER_TEMP/senha" -E UTF8 --locale=C > /dev/null
+          "$bin/pg_ctl" -D "$RUNNER_TEMP/pg" -o '-p 5555 -c listen_addresses=127.0.0.1' -l "$RUNNER_TEMP/pg.log" -w start
+
+      - name: Testes
+        run: |
+          mkdir -p results
+          export EXSQL_TEST_POSTGRES="127.0.0.1|5555|postgres|postgres|teste|$(brew --prefix postgresql@17)/lib/postgresql/libpq.dylib"
+          failed=0
+          for suite in SQLText BlockSelector CATALOGO InternalDB QueryExec Editor Productivity MainForm POSTGRES; do
+            echo "== $suite"
+            export EXSQL_DATA_DIR="$RUNNER_TEMP/data-$suite"
+            # O macOS não tem o comando timeout.
+            perl -e 'alarm 240; exec @ARGV' ./exsql_tests "$suite" > "results/$suite.txt" 2>&1 || { failed=1; echo "falhou"; }
+            tail -n 40 "results/$suite.txt"
+          done
+          exit $failed
+
+      - name: Abrir o programa
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p results
+          hdiutil attach -quiet -mountpoint "$RUNNER_TEMP/dmg" dist/*.dmg
+          cp -R "$RUNNER_TEMP/dmg/ExSQL.app" /Applications/
+          hdiutil detach -quiet "$RUNNER_TEMP/dmg"
+          open -n --env EXSQL_DATA_DIR="$RUNNER_TEMP/data-app" /Applications/ExSQL.app
+          sleep 10
+          screencapture -x results/tela.png || echo 'Sem permissão para fotografar a tela.'
+          pgrep -x ExSQL
+          osascript -e 'with timeout of 20 seconds' -e 'tell application "ExSQL" to quit' -e 'end timeout'
+          sleep 3
+          if pgrep -x ExSQL; then echo 'O programa não fechou.'; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: resultados
+          path: results

@@ -422,7 +422,7 @@ end;
 
 procedure TfrmMain.FormCreate(Sender: TObject);
 begin
-  Caption := 'ExSQL ' + {$IFDEF CPU64}'x64'{$ELSE}'x86'{$ENDIF};
+  Caption := 'ExSQL ' + {$IFDEF CPUAARCH64}'ARM64'{$ELSE}{$IFDEF CPU64}'x64'{$ELSE}'x86'{$ENDIF}{$ENDIF};
   GlobalConnManager := TConnectionManager.Create(@MetadataChanged);
   FConnectionErrors := TStringList.Create;
   FScriptErrors := TStringList.Create;
