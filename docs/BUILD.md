@@ -34,6 +34,10 @@ O roteiro `.github/workflows/macos.yml` gera o pacote do macOS a cada envio para
 
 No macOS com Apple Silicon, o Free Pascal 3.2.4 corrompe datas quando o `heaptrc` está ativo, como no modo Debug. O roteiro compila os testes sem ele, e o modo Release não o usa.
 
+## Site
+
+A página do projeto fica em `site` e usa as imagens de `images`. O roteiro `.github/workflows/site.yml` a publica no GitHub Pages quando uma das duas pastas muda na `main`. Ao lançar uma versão, atualize em `site/index.html` o número, os links e os tamanhos dos pacotes.
+
 ## Ícones
 
 Depois de alterar um desenho em `images\icons` ou `images\exsql.svg`, gere os arquivos usados na compilação:

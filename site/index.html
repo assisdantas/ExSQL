@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExSQL: cliente SQL gratuito para Windows, Linux e macOS</title>
+<meta name="description" content="Consulte e explore PostgreSQL, MySQL, MariaDB, Firebird, SQL Server, Oracle, SQLite e ODBC em uma única janela. Software livre.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#17479E">
+<meta property="og:title" content="ExSQL">
+<meta property="og:description" content="Um cliente SQL pequeno, quase universal e gratuito.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://assisdantas.github.io/ExSQL/">
+<meta property="og:image" content="https://assisdantas.github.io/ExSQL/images/screenshot-light.png">
+<link rel="canonical" href="https://assisdantas.github.io/ExSQL/">
+<link rel="icon" href="images/exsql.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#conteudo">Ir para o conteúdo</a>
+
+<header class="hero">
+  <div class="bar">
+    <a class="brand" href="#topo" id="topo"><img src="images/exsql.svg" alt="" width="32" height="32">ExSQL</a>
+    <a href="https://github.com/assisdantas/ExSQL">Código no GitHub</a>
+  </div>
+  <div class="pitch">
+    <h1>Um cliente SQL pequeno, quase universal e gratuito.</h1>
+    <div class="ask">
+      <p>Consulte e explore oito tipos de banco de dados em uma única janela, no Windows, no Linux e no macOS.</p>
+      <p class="get">
+        <a class="button" id="baixar" href="#download">Baixar o ExSQL</a>
+        <span id="detalhe">Versão 1.2.0, para três sistemas</span>
+      </p>
+    </div>
+  </div>
+  <figure class="screen">
+    <img class="when-light" src="images/screenshot-light.png" width="1151" height="811" alt="Janela do ExSQL no tema claro: à esquerda, o explorador com as colunas da tabela pedidos; à direita, a consulta e as três linhas do resultado.">
+    <img class="when-dark" src="images/screenshot-dark.png" width="1150" height="811" alt="A mesma janela do ExSQL no tema escuro.">
+  </figure>
+</header>
+
+<div class="themes" role="group" aria-label="Tema da página e da tela" hidden>
+  <span>Veja no tema</span>
+  <button type="button" data-set="light">Claro</button>
+  <button type="button" data-set="dark">Escuro</button>
+</div>
+
+<div class="workspace">
+  <nav class="tree" aria-label="Nesta página">
+    <p><img src="images/icons/connected.svg" alt="" width="18" height="18">ExSQL</p>
+    <ul>
+      <li><details open><summary><img src="images/icons/category.svg" alt="" width="18" height="18"><a href="#download">Download (4)</a></summary>
+        <ul>
+          <li><a href="#windows">Windows</a></li>
+          <li><a href="#windows32">Windows, 32 bits</a></li>
+          <li><a href="#linux">Linux</a></li>
+          <li><a href="#macos">macOS</a></li>
+        </ul></details></li>
+      <li><details><summary><img src="images/icons/category.svg" alt="" width="18" height="18"><a href="#bancos">Bancos (8)</a></summary>
+        <ul>
+          <li><a href="#postgresql">PostgreSQL</a></li>
+          <li><a href="#mysql">MySQL</a></li>
+          <li><a href="#mariadb">MariaDB</a></li>
+          <li><a href="#firebird">Firebird</a></li>
+          <li><a href="#sqlserver">SQL Server</a></li>
+          <li><a href="#oracle">Oracle</a></li>
+          <li><a href="#sqlite">SQLite</a></li>
+          <li><a href="#odbc">ODBC</a></li>
+        </ul></details></li>
+      <li class="leaf"><img src="images/icons/execute.svg" alt="" width="18" height="18"><a href="#recursos">Recursos</a></li>
+      <li class="leaf"><img src="images/icons/key.svg" alt="" width="18" height="18"><a href="#senhas">Senhas e dados</a></li>
+      <li class="leaf"><img src="images/icons/open.svg" alt="" width="18" height="18"><a href="#projeto">Projeto</a></li>
+    </ul>
+  </nav>
+
+  <main id="conteudo">
+    <section id="download">
+      <h2>Download</h2>
+      <p>Versão 1.2.0. O SQLite já funciona depois da instalação. Os outros bancos precisam da <a href="https://github.com/assisdantas/ExSQL/blob/main/docs/INSTALLATION.md#biblioteca-cliente">biblioteca cliente do fabricante</a>.</p>
+      <ul class="packages">
+        <li id="windows">
+          <h3>Windows 10 ou 11</h3>
+          <p>Instala sem administrador. Testado no Windows 11.</p>
+          <a class="file" href="https://github.com/assisdantas/ExSQL/releases/download/v1.2.0/ExSQL-1.2.0-x64-setup.exe">Baixar instalador <span>5,5 MB</span></a>
+        </li>
+        <li id="windows32">
+          <h3>Windows, 32 bits</h3>
+          <p>Só para quem tem a biblioteca do banco em 32 bits. Pode conviver com a versão de 64.</p>
+          <a class="file" href="https://github.com/assisdantas/ExSQL/releases/download/v1.2.0/ExSQL-1.2.0-x86-setup.exe">Baixar instalador <span>5,1 MB</span></a>
+        </li>
+        <li id="linux">
+          <h3>Debian 13 e Ubuntu 24.04</h3>
+          <p>Pacote para 64 bits. Testado com SQLite e PostgreSQL.</p>
+          <a class="file" href="https://github.com/assisdantas/ExSQL/releases/download/v1.2.0/exsql_1.2.0_amd64.deb">Baixar .deb <span>2,3 MB</span></a>
+        </li>
+        <li id="macos">
+          <h3>macOS 26, Apple Silicon</h3>
+          <p>Passou só por testes automáticos, com SQLite e PostgreSQL. Não funciona em Macs com Intel.</p>
+          <a class="file" href="https://github.com/assisdantas/ExSQL/releases/download/v1.2.0/ExSQL-1.2.0-arm64.dmg">Baixar .dmg <span>4,6 MB</span></a>
+        </li>
+      </ul>
+      <p class="note"><img src="images/icons/warning.svg" alt="" width="24" height="24"><span>Os pacotes não têm assinatura digital, e o sistema pode avisar ou bloquear a primeira abertura. Confira o arquivo com o <a href="https://github.com/assisdantas/ExSQL/releases/download/v1.2.0/SHA256SUMS.txt">SHA-256 publicado</a> e siga o <a href="https://github.com/assisdantas/ExSQL/blob/main/docs/INSTALLATION.md">guia de instalação</a>.</span></p>
+    </section>
+
+    <section id="bancos">
+      <h2>Bancos</h2>
+      <p>O resultado dos testes em cada sistema, com as versões usadas. "Não testado" significa que ainda não sabemos se funciona.</p>
+      <div class="grid" tabindex="0" role="region" aria-label="Tabela de bancos">
+        <table>
+          <thead><tr><th scope="col">Banco</th><th scope="col">Versão testada</th><th scope="col">Windows</th><th scope="col">Linux</th><th scope="col">macOS</th><th scope="col">Cancelar consulta</th><th scope="col">Exigir criptografia</th></tr></thead>
+          <tbody>
+            <tr id="postgresql"><th scope="row">PostgreSQL</th><td>17</td><td class="yes">Testado</td><td class="yes">Testado</td><td class="yes">Testado</td><td>Sim</td><td>Sim</td></tr>
+            <tr id="mysql"><th scope="row">MySQL</th><td>8.0</td><td class="yes">Testado</td><td>Não testado</td><td>Não testado</td><td>Sim</td><td>Sim</td></tr>
+            <tr id="mariadb"><th scope="row">MariaDB</th><td>11.8</td><td class="yes">Testado</td><td>Não testado</td><td>Não testado</td><td>Sim</td><td>Sim</td></tr>
+            <tr id="firebird"><th scope="row">Firebird</th><td>5.0</td><td class="yes">Testado</td><td>Não testado</td><td>Não testado</td><td>Sim</td><td>Sim</td></tr>
+            <tr id="sqlserver"><th scope="row">SQL Server</th><td>2022</td><td class="yes">Testado</td><td>Não testado</td><td>Não testado</td><td>Não</td><td>Não</td></tr>
+            <tr id="oracle"><th scope="row">Oracle</th><td>19c</td><td class="part">Só leitura</td><td>Não testado</td><td>Não testado</td><td>Não</td><td>Fora do ExSQL</td></tr>
+            <tr id="sqlite"><th scope="row">SQLite</th><td>Incluída</td><td class="yes">Testado</td><td class="yes">Testado</td><td class="yes">Testado</td><td>Sim</td><td>Não se aplica</td></tr>
+            <tr id="odbc"><th scope="row">ODBC</th><td>Access e SQL Server</td><td class="yes">Testado</td><td>Não testado</td><td>Não testado</td><td>Não</td><td>Fora do ExSQL</td></tr>
+          </tbody>
+        </table>
+        <p>8 linhas</p>
+      </div>
+      <p>A coluna Windows vale para 64 bits. Objetos do explorador, 32 bits e limites de cada banco estão em <a href="https://github.com/assisdantas/ExSQL/blob/main/docs/DATABASE_SUPPORT.md">Suporte por banco</a>.</p>
+    </section>
+
+    <section id="recursos">
+      <h2>Recursos</h2>
+      <dl class="features">
+        <div><dt><img src="images/icons/commit.svg" alt="" width="28" height="28">Commit e Rollback à vista</dt>
+          <dd>Cada aba tem a própria sessão e a própria transação. O ExSQL avisa antes de <code>DROP</code>, <code>TRUNCATE</code> e de <code>DELETE</code> ou <code>UPDATE</code> sem <code>WHERE</code>.</dd></div>
+        <div><dt><img src="images/icons/sql-editor.svg" alt="" width="28" height="28">Um editor feito para SQL</dt>
+          <dd>Realce de sintaxe, autocompletar, formatação e snippets. Se o programa fechar de repente, os textos não salvos voltam.</dd></div>
+        <div><dt><img src="images/icons/explorer.svg" alt="" width="28" height="28">A estrutura do banco em uma árvore</dt>
+          <dd>Tabelas, views, chaves, índices, rotinas e usuários, conforme o banco, com geração do DDL.</dd></div>
+        <div><dt><img src="images/icons/export.svg" alt="" width="28" height="28">Resultados prontos para levar</dt>
+          <dd>Ordene na grade e exporte para CSV, JSON, XLSX, HTML, XML ou comandos <code>INSERT</code>.</dd></div>
+        <div><dt><img src="images/icons/history.svg" alt="" width="28" height="28">O que você já executou, a uma busca</dt>
+          <dd>Histórico pesquisável e consultas favoritas. Senhas em comandos conhecidos ficam ocultas.</dd></div>
+      </dl>
+    </section>
+
+    <section id="senhas">
+      <h2>Senhas e dados</h2>
+      <p>As conexões, o histórico e as consultas favoritas ficam no seu computador. As senhas salvas são protegidas pelo próprio sistema: DPAPI no Windows, chaveiro da sessão no Linux e Keychain no macOS.</p>
+      <p>Os endereços, o histórico e as cópias de textos não salvos ficam <strong>sem criptografia</strong>. Veja tudo o que é gravado em <a href="https://github.com/assisdantas/ExSQL/blob/main/docs/SECURITY.md">Segurança</a>.</p>
+    </section>
+
+    <section id="projeto">
+      <h2>Projeto</h2>
+      <p>O ExSQL é software livre, sob a licença GNU GPL 3.0 ou posterior, escrito em Free Pascal com o Lazarus.</p>
+      <ul class="links">
+        <li><a href="https://github.com/assisdantas/ExSQL">Código-fonte</a></li>
+        <li><a href="https://github.com/assisdantas/ExSQL/blob/main/docs/CONNECTIONS.md">Como configurar cada conexão</a></li>
+        <li><a href="https://github.com/assisdantas/ExSQL/blob/main/CHANGELOG.md">Mudanças por versão</a></li>
+        <li><a href="https://github.com/assisdantas/ExSQL/issues">Relatar um problema</a></li>
+        <li><a href="https://github.com/assisdantas/ExSQL/blob/main/CONTRIBUTING.md">Como contribuir</a></li>
+      </ul>
+    </section>
+  </main>
+</div>
+
+<footer><p>Copyright © 2025-2026 Assis Dantas. Distribuído sem nenhuma garantia, conforme a <a href="https://github.com/assisdantas/ExSQL/blob/main/LICENSE">licença</a>.</p></footer>
+<script src="page.js"></script>
+</body>
+</html>
