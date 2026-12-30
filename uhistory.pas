@@ -5,7 +5,7 @@ unit uhistory;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Dialogs, StdCtrls, ExtCtrls, ComCtrls, uhistorystore;
+  Classes, SysUtils, Forms, Controls, StdCtrls, Buttons, ExtCtrls, ComCtrls, uhistorystore;
 
 type
   THistoryAction = (haNone, haInsert, haRun);
@@ -13,13 +13,13 @@ type
   { TfrmHistory }
 
   TfrmHistory = class(TForm)
-    btnClear: TButton;
-    btnClose: TButton;
-    btnCopy: TButton;
-    btnDelete: TButton;
-    btnFavorite: TButton;
-    btnInsert: TButton;
-    btnRun: TButton;
+    btnClear: TBitBtn;
+    btnClose: TBitBtn;
+    btnCopy: TBitBtn;
+    btnDelete: TBitBtn;
+    btnFavorite: TBitBtn;
+    btnInsert: TBitBtn;
+    btnRun: TBitBtn;
     cbbScope: TComboBox;
     cbbStatus: TComboBox;
     edtSearch: TEdit;
@@ -64,7 +64,7 @@ implementation
 {$R *.lfm}
 
 uses
-  Clipbrd, StrUtils, udbtypes, usavedsqlform;
+  Clipbrd, StrUtils, udbtypes, usavedsqlform, uicons, umessages;
 
 const
   MAX_ENTRIES = 500;
@@ -78,6 +78,13 @@ begin
   FConnCode := aConnCode;
   FConnName := aConnName;
   FSession := aSession;
+  SetButtonIcon(btnInsert, 'insert-text');
+  SetButtonIcon(btnRun, 'execute');
+  SetButtonIcon(btnCopy, 'copy');
+  SetButtonIcon(btnFavorite, 'favorite-add');
+  SetButtonIcon(btnDelete, 'trash');
+  SetButtonIcon(btnClear, 'clear');
+  SetButtonIcon(btnClose, 'close');
   { O objeto guarda o escopo, pois nem todos aparecem sempre. }
   if FSession <> '' then cbbScope.Items.AddObject('Esta aba', TObject(PtrInt(1)));
   if FConnCode <> 0 then cbbScope.Items.AddObject('Conexão ' + FConnName, TObject(PtrInt(2)));
@@ -229,8 +236,8 @@ end;
 
 procedure TfrmHistory.btnClearClick(Sender: TObject);
 begin
-  if MessageDlg('Histórico', 'Excluir todo o histórico de "' + cbbScope.Text + '"? A pesquisa e o filtro de resultado ' +
-    'não são considerados, e não é possível desfazer.', mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then Exit;
+  if not Confirm('Excluir todo o histórico de "' + cbbScope.Text + '"? A pesquisa e o filtro de resultado ' +
+    'não são considerados, e não é possível desfazer.', 'Excluir') then Exit;
   ClearHistory(Scope);
   Reload;
 end;

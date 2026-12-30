@@ -33,7 +33,7 @@ function Invoke-Lazbuild([string[]]$Arguments) {
 }
 
 if (-not $SkipApp) {
-  Invoke-Lazbuild '-B', "--bm=$Mode", "$root\project1.lpi"
+  Invoke-Lazbuild '-B', "--bm=$Mode", "$root\exsql.lpi"
   Write-Host "Compilado: modo $Mode, $Lazarus"
 }
 

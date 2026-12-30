@@ -60,10 +60,20 @@ begin
   SetText(aQuery, 'USER', aInfo.aUser);
   SetText(aQuery, 'GROUPNAME', aInfo.aGroup);
   aQuery.ParamByName('FAVORITE').AsInteger := Ord(aInfo.aFavorite);
+  aQuery.ParamByName('TLSMODE').AsInteger := Ord(aInfo.aTLS);
+  SetText(aQuery, 'CAFILE', aInfo.aCAFile);
   if aInfo.aPort > 0 then
     aQuery.ParamByName('PORT').AsInteger := aInfo.aPort
   else
     aQuery.ParamByName('PORT').Clear;
+end;
+
+{ Um valor desconhecido exige criptografia, em vez de dispensá-la. }
+function TLSModeOf(aValue: Integer): TTLSMode;
+begin
+  Result := tlsRequire;
+  if (aValue >= Ord(Low(TTLSMode))) and (aValue <= Ord(High(TTLSMode))) then
+    Result := TTLSMode(aValue);
 end;
 
 function LoadConnectionInfos: TObjectList;
@@ -90,6 +100,8 @@ begin
       Info.aPassword := Query.FieldByName('PASSWORD').AsString;
       Info.aGroup := Query.FieldByName('GROUPNAME').AsString;
       Info.aFavorite := Query.FieldByName('FAVORITE').AsInteger <> 0;
+      Info.aTLS := TLSModeOf(Query.FieldByName('TLSMODE').AsInteger);
+      Info.aCAFile := Query.FieldByName('CAFILE').AsString;
       Info.aCodType := Query.FieldByName('CODTYPE').AsInteger;
       Query.Next;
     end;
@@ -102,8 +114,9 @@ procedure InsertConnection(aInfo: TConnectionInfo);
 var
   Query: TSQLQuery;
 begin
-  Query := NewQuery('INSERT INTO CONNECTION (NAME, DATABASE, HOST, PORT, LIBRARY, CHARSET, USER, PASSWORD, CODTYPE, GROUPNAME, FAVORITE) ' +
-    'VALUES (:NAME, :DATABASE, :HOST, :PORT, :LIBRARY, :CHARSET, :USER, :PASSWORD, :CODTYPE, :GROUPNAME, :FAVORITE)');
+  Query := NewQuery('INSERT INTO CONNECTION (NAME, DATABASE, HOST, PORT, LIBRARY, CHARSET, USER, PASSWORD, CODTYPE, GROUPNAME, FAVORITE, ' +
+    'TLSMODE, CAFILE) ' +
+    'VALUES (:NAME, :DATABASE, :HOST, :PORT, :LIBRARY, :CHARSET, :USER, :PASSWORD, :CODTYPE, :GROUPNAME, :FAVORITE, :TLSMODE, :CAFILE)');
   try
     SetCommonParams(Query, aInfo);
     SetText(Query, 'PASSWORD', aInfo.aPassword);
@@ -123,7 +136,8 @@ begin
   if aInfo.aPassword <> '' then
     PasswordClause := ', PASSWORD = :PASSWORD';
   Query := NewQuery('UPDATE CONNECTION SET NAME = :NAME, DATABASE = :DATABASE, HOST = :HOST, PORT = :PORT, ' +
-    'LIBRARY = :LIBRARY, CHARSET = :CHARSET, USER = :USER, GROUPNAME = :GROUPNAME, FAVORITE = :FAVORITE' + PasswordClause + ' WHERE CODCONN = :CODCONN');
+    'LIBRARY = :LIBRARY, CHARSET = :CHARSET, USER = :USER, GROUPNAME = :GROUPNAME, FAVORITE = :FAVORITE, ' +
+    'TLSMODE = :TLSMODE, CAFILE = :CAFILE' + PasswordClause + ' WHERE CODCONN = :CODCONN');
   try
     SetCommonParams(Query, aInfo);
     if PasswordClause <> '' then

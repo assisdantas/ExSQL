@@ -1,0 +1,42 @@
+# Compila o ExSQL para macOS, onde não há como testar localmente.
+# O .dmg fica nos artefatos da execução.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free Pascal
+        run: brew install fpc
+
+      - name: Lazarus
+        run: |
+          git clone --quiet --depth 1 --branch lazarus_4_8 https://gitlab.com/freepascal.org/lazarus/lazarus.git "$HOME/lazarus"
+          make -C "$HOME/lazarus" lazbuild
+          echo "$HOME/lazarus" >> "$GITHUB_PATH"
+
+      - name: DCPcrypt
+        run: |
+          curl -fsSL -o dcpcrypt.zip https://packages.lazarus-ide.org/DCPcrypt.zip
+          unzip -q dcpcrypt.zip -d "$HOME/dcpcrypt"
+          find "$HOME/dcpcrypt" -name '*.lpk' -exec lazbuild --lazarusdir="$HOME/lazarus" --add-package-link {} +
+
+      - name: Pacote
+        run: sh scripts/package-macos.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ExSQL-macOS
+          path: dist/*.dmg
+          if-no-files-found: error

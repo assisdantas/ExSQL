@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Math, LazUTF8, Forms, Controls, Graphics, Dialogs, StdCtrls,
-  ComCtrls, ExtCtrls, PairSplitter, Buttons, SynEdit, SynEditTypes, SynHighlighterSQL,
+  ComCtrls, ExtCtrls, SynEdit, SynEditTypes,
   SynCompletion, LCLType, Menus, ActnList, udbtypes, umetadata, ucatalog, ueditortab, usettings, urecovery, uexport;
 
 type
@@ -14,25 +14,172 @@ type
   { TfrmMain }
 
   TfrmMain = class(TForm)
+    stbMain: TStatusBar;
+    pnlExplorer: TPanel;
+    tvwConnection: TTreeView;
+    tbrTree: TToolBar;
+    tbtnNewConn: TToolButton;
+    tbtnEditConn: TToolButton;
+    tbtnCopyConn: TToolButton;
+    tbtnDeleteConn: TToolButton;
+    tbtnConnect: TToolButton;
+    tbtnDisconnect: TToolButton;
+    tbtnRefresh: TToolButton;
+    tbtnTreeSep1: TToolButton;
+    tbtnEditSQL: TToolButton;
+    splExplorer: TSplitter;
+    pnlMain: TPanel;
+    tbrMain: TToolBar;
+    tbtnNew: TToolButton;
+    tbtnOpen: TToolButton;
+    tbtnSave: TToolButton;
+    tbtnMainSep1: TToolButton;
+    tbtnExecuteSQL: TToolButton;
+    tbtnCancelExecution: TToolButton;
+    tbtnMainSep2: TToolButton;
+    tbtnCommit: TToolButton;
+    tbtnRollback: TToolButton;
+    tbtnMainSep3: TToolButton;
+    tbtnFormatSQL: TToolButton;
+    tbtnFind: TToolButton;
+    tbtnMainSep4: TToolButton;
+    tbtnExport: TToolButton;
+    tbtnQueryHistory: TToolButton;
+    tbtnSavedQueries: TToolButton;
+    tbtnSnippets: TToolButton;
+    pnlEditors: TPanel;
+    pgcEditors: TPageControl;
+    dlgFont: TFontDialog;
+    dlgOpen: TOpenDialog;
+    dlgSave: TSaveDialog;
+    tmrCompletion: TTimer;
+    tmrExecution: TTimer;
+    cmpSQL: TSynCompletion;
+    pmnTree: TPopupMenu;
+    popOpenTable: TMenuItem;
+    popGenerateSelect: TMenuItem;
+    popGenerateInsert: TMenuItem;
+    popGenerateUpdate: TMenuItem;
+    popGenerateDelete: TMenuItem;
+    popGetDDL: TMenuItem;
+    popCopyDDL: TMenuItem;
+    popCopyName: TMenuItem;
+    sepTree1: TMenuItem;
+    popConnect: TMenuItem;
+    popDisconnect: TMenuItem;
+    popReconnect: TMenuItem;
+    popRefresh: TMenuItem;
+    sepTree2: TMenuItem;
+    popEditSQL: TMenuItem;
+    sepTree3: TMenuItem;
+    popNewConn: TMenuItem;
+    popDeleteConn: TMenuItem;
+    popEditConn: TMenuItem;
+    popCopyConn: TMenuItem;
+    popFavorite: TMenuItem;
+    mmnMain: TMainMenu;
+    mnuFile: TMenuItem;
+    mniNew: TMenuItem;
+    sepFile1: TMenuItem;
+    mniOpen: TMenuItem;
+    mniSave: TMenuItem;
+    mniSaveAs: TMenuItem;
+    sepFile2: TMenuItem;
+    mniClose: TMenuItem;
+    mnuEdit: TMenuItem;
+    mniUndo: TMenuItem;
+    mniRedo: TMenuItem;
+    sepEdit1: TMenuItem;
+    mniPaste: TMenuItem;
+    mniCopy: TMenuItem;
+    mniCut: TMenuItem;
+    sepEdit2: TMenuItem;
+    mniFind: TMenuItem;
+    mniReplace: TMenuItem;
+    mniFindNext: TMenuItem;
+    mniFindPrevious: TMenuItem;
+    mniGoToLine: TMenuItem;
+    sepEdit3: TMenuItem;
+    mniToggleComment: TMenuItem;
+    mniIndent: TMenuItem;
+    mniUnindent: TMenuItem;
+    mniFormatSQL: TMenuItem;
+    sepEdit4: TMenuItem;
+    mniFont: TMenuItem;
+    mniPreferences: TMenuItem;
+    mnuView: TMenuItem;
+    mniShowExplorer: TMenuItem;
+    mniShowMessages: TMenuItem;
+    mniResultsBeside: TMenuItem;
+    mnuConnection: TMenuItem;
+    mniNewConn: TMenuItem;
+    mniEditConn: TMenuItem;
+    mniDeleteConn: TMenuItem;
+    mniCopyConn: TMenuItem;
+    sepConnection1: TMenuItem;
+    mniConnect: TMenuItem;
+    mniDisconnect: TMenuItem;
+    mniReconnect: TMenuItem;
+    mniRefresh: TMenuItem;
+    sepConnection2: TMenuItem;
+    mniOpenTable: TMenuItem;
+    mniGenerateSelect: TMenuItem;
+    mniGenerateInsert: TMenuItem;
+    mniGenerateUpdate: TMenuItem;
+    mniGenerateDelete: TMenuItem;
+    mniGetDDL: TMenuItem;
+    mniCopyDDL: TMenuItem;
+    mniCopyName: TMenuItem;
+    sepConnection3: TMenuItem;
+    mniFavorite: TMenuItem;
+    mniEditSQL: TMenuItem;
+    mnuSQL: TMenuItem;
+    mniExecuteSQL: TMenuItem;
+    mniExecuteCurrent: TMenuItem;
+    mniScriptExecute: TMenuItem;
+    mniCancelExecution: TMenuItem;
+    sepSQL1: TMenuItem;
+    mniCommit: TMenuItem;
+    mniRollback: TMenuItem;
+    mniAutoCommit: TMenuItem;
+    sepSQL2: TMenuItem;
+    mniQueryHistory: TMenuItem;
+    mniSavedQueries: TMenuItem;
+    mniSaveQuery: TMenuItem;
+    mniSnippets: TMenuItem;
+    sepSQL3: TMenuItem;
+    mniExport: TMenuItem;
+    mnuHelp: TMenuItem;
+    mniAbout: TMenuItem;
+    aclMain: TActionList;
+    actNewConn: TAction;
+    actEditConn: TAction;
+    actDeleteConn: TAction;
+    actCopyConn: TAction;
     actExecuteSQL: TAction;
+    actCommit: TAction;
+    actRollback: TAction;
+    actUndo: TAction;
+    actRedo: TAction;
+    actPaste: TAction;
+    actCopy: TAction;
+    actCut: TAction;
+    actNew: TAction;
+    actOpen: TAction;
+    actSave: TAction;
+    actSaveAs: TAction;
+    actClose: TAction;
+    actConnect: TAction;
+    actDisconnect: TAction;
+    actScriptExecute: TAction;
+    actEditSQL: TAction;
+    actQueryHistory: TAction;
+    actExport: TAction;
+    actSavedQueries: TAction;
+    actSaveQuery: TAction;
+    actSnippets: TAction;
+    actCancelExecution: TAction;
     actExecuteCurrent: TAction;
-    actGenerateSelect: TAction;
-    actGetDDL: TAction;
-    actOpenTable: TAction;
-    actCopyDDL: TAction;
-    MenuItem134: TMenuItem;
-    MenuItem135: TMenuItem;
-    MenuItem136: TMenuItem;
-    MenuItem137: TMenuItem;
-    actCopyName: TAction;
-    MenuItem126: TMenuItem;
-    MenuItem127: TMenuItem;
-    MenuItem128: TMenuItem;
-    MenuItem129: TMenuItem;
-    MenuItem130: TMenuItem;
-    MenuItem131: TMenuItem;
-    MenuItem132: TMenuItem;
-    MenuItem133: TMenuItem;
     actReconnect: TAction;
     actRefresh: TAction;
     actFavorite: TAction;
@@ -47,144 +194,21 @@ type
     actFormatSQL: TAction;
     actAutoCommit: TAction;
     actPreferences: TAction;
-    MenuItem123: TMenuItem;
-    MenuItem124: TMenuItem;
-    MenuItem125: TMenuItem;
-    MenuItem100: TMenuItem;
-    MenuItem101: TMenuItem;
-    MenuItem102: TMenuItem;
-    MenuItem103: TMenuItem;
-    MenuItem104: TMenuItem;
-    MenuItem105: TMenuItem;
-    MenuItem106: TMenuItem;
-    MenuItem107: TMenuItem;
-    MenuItem108: TMenuItem;
-    MenuItem109: TMenuItem;
-    MenuItem110: TMenuItem;
-    MenuItem111: TMenuItem;
-    MenuItem112: TMenuItem;
-    MenuItem113: TMenuItem;
-    MenuItem114: TMenuItem;
-    MenuItem115: TMenuItem;
-    MenuItem116: TMenuItem;
-    MenuItem117: TMenuItem;
-    MenuItem118: TMenuItem;
-    MenuItem119: TMenuItem;
-    MenuItem120: TMenuItem;
-    MenuItem121: TMenuItem;
-    MenuItem122: TMenuItem;
-    actCommit: TAction;
-    actConnect: TAction;
-    actDisconnect: TAction;
-    actEditSQL: TAction;
-    actScriptExecute: TAction;
-    actOpen: TAction;
-    actCopyConn: TAction;
-    actSave: TAction;
-    actSaveAs: TAction;
-    actClose: TAction;
-    actNew: TAction;
-    actPaste: TAction;
-    actCopy: TAction;
-    actCut: TAction;
-    actRedo: TAction;
-    actUndo: TAction;
-    actRollback: TAction;
-    actNewConn: TAction;
-    actEditConn: TAction;
-    actDeleteConn: TAction;
-    actQueryHistory: TAction;
-    actExport: TAction;
-    actSavedQueries: TAction;
-    actSaveQuery: TAction;
-    actSnippets: TAction;
+    actOpenTable: TAction;
+    actCopyDDL: TAction;
+    actGenerateSelect: TAction;
     actGenerateInsert: TAction;
     actGenerateUpdate: TAction;
     actGenerateDelete: TAction;
-    MenuItem138: TMenuItem;
-    MenuItem139: TMenuItem;
-    MenuItem140: TMenuItem;
-    MenuItem141: TMenuItem;
-    MenuItem142: TMenuItem;
-    MenuItem143: TMenuItem;
-    MenuItem144: TMenuItem;
-    MenuItem145: TMenuItem;
-    MenuItem146: TMenuItem;
-    MenuItem147: TMenuItem;
-    actCancelExecution: TAction;
-    TimerExec: TTimer;
-    ActionList1: TActionList;
-    FontDialog1: TFontDialog;
-    OpenDialog1: TOpenDialog;
-    SaveDialog1: TSaveDialog;
-    ImageList1: TImageList;
-    ImageList2: TImageList;
-    MainMenu1: TMainMenu;
-    MenuItem1: TMenuItem;
-    MenuItem10: TMenuItem;
-    MenuItem11: TMenuItem;
-    MenuItem12: TMenuItem;
-    MenuItem13: TMenuItem;
-    MenuItem14: TMenuItem;
-    MenuItem15: TMenuItem;
-    MenuItem16: TMenuItem;
-    MenuItem17: TMenuItem;
-    MenuItem18: TMenuItem;
-    MenuItem19: TMenuItem;
-    MenuItem20: TMenuItem;
-    MenuItem21: TMenuItem;
-    MenuItem22: TMenuItem;
-    MenuItem23: TMenuItem;
-    MenuItem24: TMenuItem;
-    MenuItem25: TMenuItem;
-    MenuItem26: TMenuItem;
-    MenuItem27: TMenuItem;
-    MenuItem28: TMenuItem;
-    MenuItem29: TMenuItem;
-    MenuItem30: TMenuItem;
-    MenuItem31: TMenuItem;
-    MenuItem32: TMenuItem;
-    PageControl1: TPageControl;
-    Panel1: TPanel;
-    Separator6: TMenuItem;
-    PopupMenu2: TPopupMenu;
-    Separator5: TMenuItem;
-    Separator4: TMenuItem;
-    Separator3: TMenuItem;
-    MenuItem2: TMenuItem;
-    MenuItem3: TMenuItem;
-    MenuItem4: TMenuItem;
-    MenuItem5: TMenuItem;
-    MenuItem6: TMenuItem;
-    MenuItem7: TMenuItem;
-    MenuItem8: TMenuItem;
-    MenuItem9: TMenuItem;
-    Separator2: TMenuItem;
-    Separator1: TMenuItem;
-    PairSplitter2: TPairSplitter;
-    Panel4: TPanel;
-    PopupMenu1: TPopupMenu;
-    Separator7: TMenuItem;
-    StatusBar1: TStatusBar;
-    SynCompletion1: TSynCompletion;
-    SynSQLSyn1: TSynSQLSyn;
-    Timer2: TTimer;
-    ToolBar1: TToolBar;
-    ToolBar2: TToolBar;
-    ToolButton1: TToolButton;
-    ToolButton10: TToolButton;
-    ToolButton11: TToolButton;
-    ToolButton12: TToolButton;
-    ToolButton2: TToolButton;
-    ToolButton3: TToolButton;
-    ToolButton4: TToolButton;
-    ToolButton5: TToolButton;
-    ToolButton6: TToolButton;
-    ToolButton7: TToolButton;
-    ToolButton8: TToolButton;
-    btnConnect: TToolButton;
-    ToolButton9: TToolButton;
-    tvwConnection: TTreeView;
+    actGetDDL: TAction;
+    actCopyName: TAction;
+    actFont: TAction;
+    actAbout: TAction;
+    actShowExplorer: TAction;
+    actShowMessages: TAction;
+    actResultsBeside: TAction;
+    pmnExecute: TPopupMenu;
+    popScriptExecute: TMenuItem;
     procedure actCommitExecute(Sender: TObject);
     procedure actConnectExecute(Sender: TObject);
     procedure actCopyConnExecute(Sender: TObject);
@@ -215,20 +239,18 @@ type
     procedure actGenerateUpdateExecute(Sender: TObject);
     procedure actGenerateDeleteExecute(Sender: TObject);
     procedure actCancelExecutionExecute(Sender: TObject);
-    procedure TimerExecTimer(Sender: TObject);
+    procedure tmrExecutionTimer(Sender: TObject);
     procedure tvwConnectionExpanding(Sender: TObject; Node: TTreeNode; var AllowExpansion: Boolean);
     procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
-    procedure FormResize(Sender: TObject);
-    procedure FormShow(Sender: TObject);
-    procedure MenuItem14Click(Sender: TObject);
-    procedure MenuItem15Click(Sender: TObject);
-    procedure Timer2Timer(Sender: TObject);
+    procedure actFontExecute(Sender: TObject);
+    procedure actAboutExecute(Sender: TObject);
+    procedure tmrCompletionTimer(Sender: TObject);
     procedure tvwConnectionDblClick(Sender: TObject);
     procedure tvwConnectionSelectionChanged(Sender: TObject);
-    procedure PageControl1Change(Sender: TObject);
+    procedure pgcEditorsChange(Sender: TObject);
     procedure actExecuteCurrentExecute(Sender: TObject);
     procedure actGenerateSelectExecute(Sender: TObject);
     procedure actGetDDLExecute(Sender: TObject);
@@ -249,6 +271,10 @@ type
     procedure actFormatSQLExecute(Sender: TObject);
     procedure actAutoCommitExecute(Sender: TObject);
     procedure actPreferencesExecute(Sender: TObject);
+    procedure actShowExplorerExecute(Sender: TObject);
+    procedure actShowMessagesExecute(Sender: TObject);
+    procedure actResultsBesideExecute(Sender: TObject);
+    procedure stbMainDrawPanel(StatusBar: TStatusBar; Panel: TStatusPanel; const Rect: TRect);
   private
     FSettings: TSettings;
     FExportOptions: TExportOptions;    // últimas escolhas
@@ -291,7 +317,9 @@ type
     procedure TabExecuted(Sender: TObject);
     procedure ExecuteActive(aScope: TExecScope);
     procedure UpdateActions; reintroduce;
+    procedure UpdateConnectionIcons;
     procedure UpdateStatus;
+    procedure ApplyPanels;
     { Documentos }
     procedure OpenDocument(const aFileName: String);
     function SaveTab(aTab: TEditorTab; aAskName: Boolean): Boolean;
@@ -310,6 +338,8 @@ type
     procedure ApplyShortCuts;
     procedure SaveWindowLayout;
     procedure LoadWindowLayout;
+  protected
+    procedure CreateWnd; override;
   public
     procedure LoadConnections;
     function NewTab(aInfo: TConnectionInfo): TEditorTab;
@@ -331,32 +361,61 @@ implementation
 {$R *.lfm}
 
 uses
-  Contnrs, IniFiles, DB, Clipbrd, LCLProc, SynEditKeyCmds, ucreateconn, uabout, uhistory, uconnstore, uhistorystore, ulog, upaths,
-  usavedsql, usqltext, usqlformat, usnippets, uexplorer, ucompletion, upreferences, uexportform, usavedsqlform;
+  umenubar, Contnrs, IniFiles, DB, Clipbrd, LCLProc, LResources, SynEditKeyCmds, ucreateconn, uabout, uhistory, uconnstore, uhistorystore, ulog, upaths,
+  usavedsql, usqltext, usqlformat, usnippets, uexplorer, ucompletion, upreferences, uexportform, usavedsqlform,
+  uicons, umessages, utheme;
 
 const
   FAVORITE_MARK = '★ ';
 
-  DEFAULT_SHORTCUTS: array[0..23] of String = (
+  DEFAULT_SHORTCUTS: array[0..25] of String = (
     'actExecuteSQL=F5', 'actExecuteCurrent=Ctrl+Enter', 'actScriptExecute=Shift+F5', 'actCancelExecution=Shift+Esc',
     'actNew=Ctrl+N', 'actOpen=Ctrl+O', 'actSave=Ctrl+S', 'actSaveAs=Ctrl+Shift+S', 'actClose=Ctrl+F4',
     'actFind=Ctrl+F', 'actReplace=Ctrl+H', 'actFindNext=F3', 'actFindPrevious=Shift+F3', 'actGoToLine=Ctrl+G',
     'actToggleComment=Ctrl+K', 'actFormatSQL=Ctrl+Shift+F', 'actPreferences=', 'actCommit=', 'actRollback=',
-    'actQueryHistory=Ctrl+Shift+H', 'actExport=Ctrl+E', 'actSavedQueries=Ctrl+Shift+B', 'actSaveQuery=Ctrl+D', 'actSnippets=Ctrl+J');
+    'actQueryHistory=Ctrl+Shift+H', 'actExport=Ctrl+E', 'actSavedQueries=Ctrl+Shift+B', 'actSaveQuery=Ctrl+D', 'actSnippets=Ctrl+J',
+    'actShowExplorer=Ctrl+Shift+E', 'actShowMessages=Ctrl+Shift+M');
 
-procedure ShowWarning(const aText: String);
+  ACTION_ICONS: array[0..54] of String = (
+    'actNewConn=conn-new', 'actEditConn=conn-edit', 'actDeleteConn=conn-delete', 'actCopyConn=conn-copy',
+    'actConnect=connect', 'actDisconnect=disconnect', 'actReconnect=reconnect', 'actRefresh=refresh',
+    'actFavorite=favorite', 'actExecuteSQL=execute', 'actExecuteCurrent=execute-current',
+    'actScriptExecute=execute-script', 'actCancelExecution=cancel', 'actCommit=commit', 'actRollback=rollback',
+    'actAutoCommit=autocommit', 'actNew=new', 'actOpen=open', 'actSave=save', 'actSaveAs=save-as',
+    'actClose=close', 'actEditSQL=sql-editor', 'actUndo=undo', 'actRedo=redo', 'actPaste=paste', 'actCopy=copy',
+    'actCut=cut', 'actFind=find', 'actReplace=replace', 'actFindNext=find-next', 'actFindPrevious=find-previous',
+    'actGoToLine=goto-line', 'actToggleComment=comment', 'actIndent=indent', 'actUnindent=unindent',
+    'actFormatSQL=format', 'actFont=font', 'actPreferences=preferences', 'actShowExplorer=explorer',
+    'actShowMessages=messages', 'actResultsBeside=results', 'actQueryHistory=history', 'actSavedQueries=favorites',
+    'actSaveQuery=favorite-add', 'actSnippets=snippets', 'actExport=export', 'actOpenTable=open-table',
+    'actGenerateSelect=select', 'actGenerateInsert=insert', 'actGenerateUpdate=update', 'actGenerateDelete=delete',
+    'actGetDDL=ddl', 'actCopyDDL=copy-ddl', 'actCopyName=copy-name', 'actAbout=about');
+
+{ Aplica os ícones e prepara as dicas dos botões que não têm texto. }
+procedure SetActionIcons(aList: TActionList);
+var
+  Entry: String;
+  i: Integer;
 begin
-  MessageDlg('ExSQL', aText, mtWarning, [mbOk], 0, mbOk);
+  aList.Images := Icons;
+  for i := 0 to aList.ActionCount - 1 do
+    for Entry in ACTION_ICONS do
+      if Copy(Entry, 1, Pos('=', Entry) - 1) = aList.Actions[i].Name then
+        TAction(aList.Actions[i]).ImageIndex := IconIndex(Copy(Entry, Pos('=', Entry) + 1, MaxInt));
 end;
 
-procedure ShowError(const aText: String);
+{ Com ícone, a marca que o Windows desenha no menu quase não aparece. }
+procedure SetToggle(aAction: TAction; aChecked: Boolean);
+var
+  Entry: String;
 begin
-  MessageDlg('ExSQL', aText, mtError, [mbOk], 0, mbOk);
-end;
-
-function Confirm(const aText: String): Boolean;
-begin
-  Result := MessageDlg('ExSQL', aText, mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+  aAction.Checked := aChecked;
+  if aChecked then
+    aAction.ImageIndex := IconIndex('ok')
+  else
+    for Entry in ACTION_ICONS do
+      if Copy(Entry, 1, Pos('=', Entry) - 1) = aAction.Name then
+        aAction.ImageIndex := IconIndex(Copy(Entry, Pos('=', Entry) + 1, MaxInt));
 end;
 
 { TfrmMain }
@@ -371,20 +430,30 @@ begin
   FSettings.Load(SettingsFile);
   FExportOptions := DefaultExportOptions;
   LoadWindowLayout;
+  SetActionIcons(aclMain);
+  mmnMain.Images := Icons;
+  pmnTree.Images := Icons;
+  pmnExecute.Images := Icons;
+  tbrMain.Images := Icons;
+  tbrTree.Images := Icons;
+  tvwConnection.Images := Icons;
+  { O texto dos nós viria preto do tema do Windows. }
+  if DarkTheme then tvwConnection.Options := tvwConnection.Options - [tvoThemedDraw];
+  pgcEditors.Images := Icons;
 
   FKeywords := TStringList.Create;
-  FKeywords.Assign(SynCompletion1.ItemList);
+  FKeywords.Assign(cmpSQL.ItemList);
   tvwConnection.OnCustomDrawItem := @DrawTreeItem;
   tvwConnection.OnDeletion := @TreeDeletion;
-  SynCompletion1.OnExecute := @CompletionExecute;
-  SynCompletion1.OnSearchPosition := @CompletionSearch;
+  cmpSQL.OnExecute := @CompletionExecute;
+  cmpSQL.OnSearchPosition := @CompletionSearch;
 
   FDefaultShortCuts := TStringList.Create;
   FDefaultShortCuts.AddStrings(DEFAULT_SHORTCUTS);
   ApplyShortCuts;
 
-  OpenDialog1.Options := OpenDialog1.Options + [ofFileMustExist];
-  SaveDialog1.Options := SaveDialog1.Options + [ofOverwritePrompt, ofPathMustExist];
+  dlgOpen.Options := dlgOpen.Options + [ofFileMustExist];
+  dlgSave.Options := dlgSave.Options + [ofOverwritePrompt, ofPathMustExist];
 
   FFindDialog := TFindDialog.Create(Self);
   FFindDialog.OnFind := @FindDialogFind;
@@ -401,7 +470,15 @@ begin
   FRecoveryTimer := TTimer.Create(Self);
   FRecoveryTimer.Interval := 10000;
   FRecoveryTimer.OnTimer := @RecoveryTick;
+  ApplyPanels;
   UpdateActions;
+end;
+
+procedure TfrmMain.CreateWnd;
+begin
+  inherited CreateWnd;
+  ApplyThemeToMenuBar(Handle);
+  KeepMenuBarItems(Handle);
 end;
 
 procedure TfrmMain.FormDestroy(Sender: TObject);
@@ -409,8 +486,8 @@ var
   Limit: QWord;
 begin
   Application.RemoveAsyncCalls(Self);
-  while PageControl1.PageCount > 0 do
-    PageControl1.Pages[0].Free;
+  while pgcEditors.PageCount > 0 do
+    pgcEditors.Pages[0].Free;
   FreeAndNil(GlobalConnManager);
   { Uma thread presa em uma conexão lenta não deve segurar o encerramento. }
   Limit := GetTickCount64 + 2000;
@@ -425,14 +502,6 @@ begin
   FScriptErrors.Free;
 end;
 
-procedure TfrmMain.FormResize(Sender: TObject);
-begin
-end;
-
-procedure TfrmMain.FormShow(Sender: TObject);
-begin
-end;
-
 procedure TfrmMain.FormClose(Sender: TObject; var CloseAction: TCloseAction);
 begin
   SaveWindowLayout;
@@ -445,7 +514,7 @@ var
 begin
   CanClose := False;
   Unsaved := '';
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
   begin
     if Tabs[i].Running then
     begin
@@ -461,10 +530,9 @@ begin
     'Deseja descartá-las e fechar mesmo assim?') then Exit;
 
   if Unsaved <> '' then
-    case MessageDlg('ExSQL', 'Há documentos não salvos:' + Unsaved + LineEnding + LineEnding +
-      'Deseja salvá-los antes de fechar?', mtConfirmation, [mbYes, mbNo, mbCancel], 0, mbYes) of
+    case AskToSave('Há documentos não salvos:' + Unsaved + LineEnding + LineEnding + 'Deseja salvá-los antes de fechar?') of
       mrYes:
-        for i := 0 to PageControl1.PageCount - 1 do
+        for i := 0 to pgcEditors.PageCount - 1 do
           if Tabs[i].Modified and not SaveTab(Tabs[i], False) then Exit;
       mrNo: ;
       else Exit;
@@ -532,6 +600,8 @@ var
       Result := Result.GetNextSibling;
     end;
     Result := tvwConnection.Items.Add(nil, aName);
+    Result.ImageIndex := IconIndex('group');
+    Result.SelectedIndex := Result.ImageIndex;
   end;
 
 begin
@@ -647,7 +717,7 @@ begin
     else
       ListArrived(Node, aService, aKey);
 
-  if SynCompletion1.IsActive and Assigned(ActiveTab) and (ActiveTab.Info.aCodConn = aService.Info.aCodConn) then
+  if cmpSQL.IsActive and Assigned(ActiveTab) and (ActiveTab.Info.aCodConn = aService.Info.aCodConn) then
   begin
     Unused := 0;
     CompletionSearch(Unused);
@@ -655,7 +725,7 @@ begin
   else if FCompletionWaiting and (aKey <> '') then
   begin
     FCompletionWaiting := False;
-    Timer2Timer(nil);
+    tmrCompletionTimer(nil);
   end;
   UpdateActions;
 end;
@@ -681,7 +751,7 @@ var
   i: Integer;
 begin
   GlobalConnManager.Connect(aInfo);
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
     if (Tabs[i].Info.aCodConn = aInfo.aCodConn) and Tabs[i].Suspended then
       Tabs[i].Reconnect(aInfo);
   UpdateActions;
@@ -692,7 +762,7 @@ var
   Node: TTreeNode;
   i: Integer;
 begin
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
     if Tabs[i].Info.aCodConn = aCodConn then
       Tabs[i].Suspend;
   GlobalConnManager.Disconnect(aCodConn);
@@ -709,7 +779,7 @@ var
   i: Integer;
 begin
   Result := '';
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
     if ((aCodConn = 0) or (Tabs[i].Info.aCodConn = aCodConn)) and Tabs[i].HasPendingWork then
       Result := Result + LineEnding + '- ' + Tabs[i].Caption;
 end;
@@ -719,7 +789,7 @@ var
   i: Integer;
   Pending: String;
 begin
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
     if (Tabs[i].Info.aCodConn = aCodConn) and Tabs[i].Running then
     begin
       ShowWarning('Há uma consulta em execução nesta conexão. Cancele-a antes de continuar.');
@@ -922,7 +992,7 @@ begin
     OpenConnection(Info)
   else
     { Atualiza as abas, que continuam sem conexão. }
-    for i := 0 to PageControl1.PageCount - 1 do
+    for i := 0 to pgcEditors.PageCount - 1 do
       if Tabs[i].Info.aCodConn = Code then
       begin
         Tabs[i].Reconnect(Info);
@@ -936,7 +1006,7 @@ var
 begin
   Info := SelectedInfo;
   if not Assigned(Info) then Exit;
-  if not Confirm('Deseja realmente excluir a conexão "' + Info.aName + '"?') then Exit;
+  if not Confirm('Deseja realmente excluir a conexão "' + Info.aName + '"?', 'Excluir') then Exit;
   if not CanDropConnection(Info.aCodConn) then Exit;
   DropConnection(Info.aCodConn);
   try
@@ -955,7 +1025,7 @@ var
 begin
   if not Assigned(SelectedInfo) then Exit;
   NewName := SelectedInfo.aName + ' - cópia';
-  if not InputQuery('ExSQL', 'Nome da nova conexão:', NewName) then Exit;
+  if not AskText('Nome da nova conexão:', NewName) then Exit;
   if Trim(NewName) = '' then
   begin
     ShowWarning('Informe um nome válido para a conexão.');
@@ -981,25 +1051,25 @@ end;
 
 function TfrmMain.GetTab(aIndex: Integer): TEditorTab;
 begin
-  Result := PageControl1.Pages[aIndex] as TEditorTab;
+  Result := pgcEditors.Pages[aIndex] as TEditorTab;
 end;
 
 function TfrmMain.ActiveTab: TEditorTab;
 begin
   Result := nil;
-  if PageControl1.ActivePage is TEditorTab then
-    Result := TEditorTab(PageControl1.ActivePage);
+  if pgcEditors.ActivePage is TEditorTab then
+    Result := TEditorTab(pgcEditors.ActivePage);
 end;
 
 function TfrmMain.NewTab(aInfo: TConnectionInfo): TEditorTab;
 begin
-  Result := TEditorTab.CreateTab(PageControl1, aInfo, FSettings);
+  Result := TEditorTab.CreateTab(pgcEditors, aInfo, FSettings);
   if Assigned(FRecovery) then Result.RecoveryId := FRecovery.NewId;
   Result.OnStateChanged := @TabStateChanged;
   Result.OnExecuted := @TabExecuted;
   Result.Editor.OnKeyPress := @EditorKeyPress;
-  SynCompletion1.AddEditor(Result.Editor);
-  PageControl1.ActivePage := Result;
+  cmpSQL.AddEditor(Result.Editor);
+  pgcEditors.ActivePage := Result;
   if Result.Editor.CanFocus then Result.Editor.SetFocus;
   UpdateActions;
 end;
@@ -1052,8 +1122,7 @@ begin
   if aTab.HasPendingWork and
      not Confirm('Há alterações não confirmadas nesta aba. Deseja descartá-las e fechar mesmo assim?') then Exit;
   if aTab.Modified then
-    case MessageDlg('ExSQL', 'O texto desta aba não foi salvo. Deseja salvá-lo antes de fechar?',
-      mtConfirmation, [mbYes, mbNo, mbCancel], 0, mbYes) of
+    case AskToSave('O texto desta aba não foi salvo. Deseja salvá-lo antes de fechar?') of
       mrYes: if not SaveTab(aTab, False) then Exit;
       mrNo: ;
       else Exit;
@@ -1068,13 +1137,15 @@ begin
   Tab := ActiveTab;
   if not Assigned(Tab) or not CanCloseTab(Tab) then Exit;
   if Assigned(FRecovery) then FRecovery.Discard(Tab.RecoveryId);
-  SynCompletion1.RemoveEditor(Tab.Editor);
+  cmpSQL.RemoveEditor(Tab.Editor);
   Tab.Free;
   UpdateActions;
 end;
 
-procedure TfrmMain.PageControl1Change(Sender: TObject);
+procedure TfrmMain.pgcEditorsChange(Sender: TObject);
 begin
+  { Tamanhos ajustados em outra aba. }
+  if Assigned(ActiveTab) then ActiveTab.ApplyPanels;
   UpdateActions;
 end;
 
@@ -1088,6 +1159,39 @@ begin
   if FSettings.KeepHistory then AddHistoryEntry(TEditorTab(Sender).LastEntry);
 end;
 
+{ O ícone de cada conexão mostra se ela está fechada, conectando ou aberta. }
+procedure TfrmMain.UpdateConnectionIcons;
+
+  procedure Update(aNode: TTreeNode);
+  var
+    Service: TMetadataService;
+    IconName: String;
+  begin
+    while Assigned(aNode) do
+    begin
+      if TObject(aNode.Data) is TConnectionInfo then
+      begin
+        Service := GlobalConnManager.Find(TConnectionInfo(aNode.Data).aCodConn);
+        if not Assigned(Service) then
+          IconName := 'connection'
+        else if Service.State = msConnected then
+          IconName := 'connected'
+        else
+          IconName := 'connecting';
+        aNode.ImageIndex := IconIndex(IconName);
+        aNode.SelectedIndex := aNode.ImageIndex;
+      end
+      else
+        Update(aNode.GetFirstChild);
+      aNode := aNode.GetNextSibling;
+    end;
+  end;
+
+begin
+  Update(tvwConnection.Items.GetFirstNode);
+  tvwConnection.Invalidate;
+end;
+
 procedure TfrmMain.UpdateActions;
 var
   Info: TConnectionInfo;
@@ -1098,7 +1202,7 @@ var
   i: Integer;
 begin
   if (csDestroying in ComponentState) or not Assigned(GlobalConnManager) then Exit;
-  tvwConnection.Invalidate;
+  UpdateConnectionIcons;
   Info := SelectedInfo;
   Service := nil;
   if Assigned(Info) then Service := GlobalConnManager.Find(Info.aCodConn);
@@ -1111,7 +1215,7 @@ begin
   actDeleteConn.Enabled := Assigned(Info);
   actCopyConn.Enabled := Assigned(Info);
   actFavorite.Enabled := Assigned(Info);
-  actFavorite.Checked := Assigned(Info) and Info.aFavorite;
+  SetToggle(actFavorite, Assigned(Info) and Info.aFavorite);
 
   Item := NodeItem(tvwConnection.Selected);
   Any := actRefresh.Enabled and Assigned(Item);
@@ -1138,7 +1242,7 @@ begin
   actCommit.Enabled := HasTab and Tab.HasPendingWork;
   actRollback.Enabled := actCommit.Enabled;
   actAutoCommit.Enabled := Idle;
-  actAutoCommit.Checked := HasTab and Tab.AutoCommit;
+  SetToggle(actAutoCommit, HasTab and Tab.AutoCommit);
   actSave.Enabled := HasTab;
   actSaveAs.Enabled := HasTab;
   actClose.Enabled := HasTab;
@@ -1155,9 +1259,9 @@ begin
   actExport.Enabled := Idle and Assigned(Tab.ActiveResult);
 
   Any := False;
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
     if Tabs[i].Running then Any := True;
-  TimerExec.Enabled := Any;
+  tmrExecution.Enabled := Any;
   UpdateStatus;
 end;
 
@@ -1168,9 +1272,13 @@ var
 begin
   Tab := ActiveTab;
   Content := '';
-  if Assigned(Tab) and Tab.Running then
-    Content := 'Executando... ' + FormatDateTime('hh:nn:ss', Tab.ElapsedNs / 86400e9);
-  StatusBar1.Panels[0].Text := Content;
+  if Assigned(Tab) and Tab.CanAbandon and Tab.MustAbandon then
+    Content := 'Aguardando o banco... ' + FormatDateTime('hh:nn:ss', Tab.ElapsedNs / 86400e9)
+  else if Assigned(Tab) and Tab.Running then
+    Content := 'Executando... ' + FormatDateTime('hh:nn:ss', Tab.ElapsedNs / 86400e9)
+  else if Assigned(Tab) then
+    Content := 'Pronto';
+  stbMain.Panels[0].Text := Content;
 
   Content := '';
   if Assigned(Tab) then
@@ -1180,10 +1288,81 @@ begin
     if Tab.AutoCommit then Content := Content + ' | Autocommit';
     if Tab.HasPendingWork then Content := Content + ' | Alterações não confirmadas';
   end;
-  StatusBar1.Panels[1].Text := Content;
+  stbMain.Panels[1].Text := Content;
 end;
 
-procedure TfrmMain.TimerExecTimer(Sender: TObject);
+procedure TfrmMain.stbMainDrawPanel(StatusBar: TStatusBar; Panel: TStatusPanel; const Rect: TRect);
+var
+  Tab: TEditorTab;
+  Service: TMetadataService;
+  IconName: String;
+  Style: TTextStyle;
+  Size: Integer;
+begin
+  Tab := ActiveTab;
+  StatusBar.Canvas.Brush.Color := clBtnFace;
+  StatusBar.Canvas.FillRect(Rect);
+  if not Assigned(Tab) then Exit;
+
+  if Panel.Index = 0 then
+  begin
+    IconName := 'idle';
+    if Tab.Running then IconName := 'loading';
+  end
+  else
+  begin
+    Service := GlobalConnManager.Find(Tab.Info.aCodConn);
+    if Tab.Suspended or not Assigned(Service) then
+      IconName := 'disconnect'
+    else if Tab.HasPendingWork then
+      IconName := 'pending'
+    else if Service.State = msConnected then
+      IconName := 'connected'
+    else
+      IconName := 'connecting';
+  end;
+  Size := Scale96ToForm(16);
+  Icons.DrawForControl(StatusBar.Canvas, Rect.Left + 4, (Rect.Top + Rect.Bottom - Size) div 2, IconIndex(IconName), 16, StatusBar);
+  Style := StatusBar.Canvas.TextStyle;
+  Style.Layout := tlCenter;
+  Style.SingleLine := True;
+  StatusBar.Canvas.Font.Color := clBtnText;
+  StatusBar.Canvas.TextRect(Rect, Rect.Left + Size + 9, Rect.Top, Panel.Text, Style);
+end;
+
+{ Painéis }
+
+procedure TfrmMain.ApplyPanels;
+var
+  i: Integer;
+begin
+  SetToggle(actShowExplorer, pnlExplorer.Visible);
+  splExplorer.Visible := pnlExplorer.Visible;
+  splExplorer.Left := pnlExplorer.Width;
+  SetToggle(actShowMessages, FSettings.ShowMessages);
+  SetToggle(actResultsBeside, FSettings.ResultsBeside);
+  for i := 0 to pgcEditors.PageCount - 1 do Tabs[i].ApplyPanels;
+end;
+
+procedure TfrmMain.actShowExplorerExecute(Sender: TObject);
+begin
+  pnlExplorer.Visible := not pnlExplorer.Visible;
+  ApplyPanels;
+end;
+
+procedure TfrmMain.actShowMessagesExecute(Sender: TObject);
+begin
+  FSettings.ShowMessages := not FSettings.ShowMessages;
+  ApplyPanels;
+end;
+
+procedure TfrmMain.actResultsBesideExecute(Sender: TObject);
+begin
+  FSettings.ResultsBeside := not FSettings.ResultsBeside;
+  ApplyPanels;
+end;
+
+procedure TfrmMain.tmrExecutionTimer(Sender: TObject);
 begin
   UpdateStatus;
 end;
@@ -1205,7 +1384,7 @@ begin
       ShowWarning('A conexão desta aba não existe mais. Copie o texto para uma aba de outra conexão.');
       Exit;
     end;
-    if not Confirm('A conexão com o banco de dados está fechada. Deseja reconectar?') then Exit;
+    if not Confirm('A conexão com o banco de dados está fechada. Deseja reconectar?', 'Reconectar') then Exit;
     OpenConnection(Info);
   end;
   try
@@ -1241,19 +1420,16 @@ begin
     Tab.Cancel;
     Exit;
   end;
-  if MessageDlg('Abandonar execução',
-    'O banco não interrompeu o comando ou o driver não oferece cancelamento.' + LineEnding + LineEnding +
+  if Confirm('O banco não interrompeu o comando ou o driver não oferece cancelamento.' + LineEnding + LineEnding +
     'Abandonar libera a aba com uma nova conexão. O comando pode continuar no banco até terminar, e as alterações ' +
-    'pendentes desta aba serão desfeitas. Deseja abandonar?',
-    mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+    'pendentes desta aba serão desfeitas.', 'Abandonar') then
     Tab.Abandon;
 end;
 
 procedure TfrmMain.actCommitExecute(Sender: TObject);
 begin
   if not Assigned(ActiveTab) or not ActiveTab.HasPendingWork then Exit;
-  if MessageDlg('Commit', 'Deseja aplicar as alterações feitas?', mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then
-    Exit;
+  if not Confirm('Deseja aplicar as alterações feitas?', 'Commit') then Exit;
   try
     ActiveTab.Commit;
   except
@@ -1264,8 +1440,7 @@ end;
 procedure TfrmMain.actRollbackExecute(Sender: TObject);
 begin
   if not Assigned(ActiveTab) or not ActiveTab.HasPendingWork then Exit;
-  if MessageDlg('Rollback', 'Deseja desfazer as alterações feitas?', mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then
-    Exit;
+  if not Confirm('Deseja desfazer as alterações feitas?', 'Rollback') then Exit;
   try
     ActiveTab.Rollback;
   except
@@ -1291,10 +1466,10 @@ var
   Tab: TEditorTab;
   i: Integer;
 begin
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
     if SameFileName(Tabs[i].FileName, aFileName) then
     begin
-      PageControl1.ActivePage := Tabs[i];
+      pgcEditors.ActivePage := Tabs[i];
       UpdateActions;
       Exit;
     end;
@@ -1312,8 +1487,8 @@ end;
 procedure TfrmMain.actOpenExecute(Sender: TObject);
 begin
   if not Assigned(ActiveTab) then actNewExecute(Sender);
-  if Assigned(ActiveTab) and OpenDialog1.Execute then
-    OpenDocument(OpenDialog1.FileName);
+  if Assigned(ActiveTab) and dlgOpen.Execute then
+    OpenDocument(dlgOpen.FileName);
 end;
 
 function TfrmMain.SaveTab(aTab: TEditorTab; aAskName: Boolean): Boolean;
@@ -1324,10 +1499,10 @@ begin
   Target := aTab.FileName;
   if aAskName or (Target = '') then
   begin
-    PageControl1.ActivePage := aTab;
-    SaveDialog1.FileName := Target;
-    if not SaveDialog1.Execute then Exit;
-    Target := SaveDialog1.FileName;
+    pgcEditors.ActivePage := aTab;
+    dlgSave.FileName := Target;
+    if not dlgSave.Execute then Exit;
+    Target := dlgSave.FileName;
   end;
   try
     aTab.SaveToFile(Target);
@@ -1353,7 +1528,7 @@ var
   i: Integer;
 begin
   if not Assigned(FRecovery) then Exit;
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
     if Tabs[i].NeedsBackup then
     begin
       Tabs[i].NeedsBackup := False;
@@ -1387,9 +1562,8 @@ begin
     Missing.aName := 'sem conexão';
     if Documents.Count > 0 then
     begin
-      if MessageDlg('ExSQL', Format('O ExSQL foi encerrado de forma inesperada com %d documento(s) não salvo(s). ' +
-        'Deseja recuperá-los? Se escolher "Não", eles serão descartados.', [Documents.Count]),
-        mtConfirmation, [mbYes, mbNo], 0, mbYes) = mrYes then
+      if ConfirmSafe(Format('O ExSQL foi encerrado de forma inesperada com %d documento(s) não salvo(s). ' +
+        'Deseja recuperá-los?', [Documents.Count]), 'Recuperar', 'Descartar') then
       begin
         for i := 0 to Documents.Count - 1 do
         begin
@@ -1519,7 +1693,7 @@ var
 begin
   if not Assigned(ActiveTab) then Exit;
   Content := IntToStr(ActiveTab.Editor.CaretY);
-  if not InputQuery('Ir para linha', Format('Linha (1 a %d):', [Max(1, ActiveTab.Editor.Lines.Count)]), Content) then Exit;
+  if not AskText(Format('Linha (1 a %d):', [Max(1, ActiveTab.Editor.Lines.Count)]), Content) then Exit;
   Line := StrToIntDef(Trim(Content), 0);
   if Line < 1 then Exit;
   ActiveTab.Selector.DiscardAutoSelection;
@@ -1527,26 +1701,26 @@ begin
   if ActiveTab.Editor.CanFocus then ActiveTab.Editor.SetFocus;
 end;
 
-procedure TfrmMain.MenuItem14Click(Sender: TObject);
+procedure TfrmMain.actFontExecute(Sender: TObject);
 var
   i: Integer;
 begin
   if Assigned(ActiveTab) then
-    FontDialog1.Font.Assign(ActiveTab.Editor.Font)
+    dlgFont.Font.Assign(ActiveTab.Editor.Font)
   else if FSettings.FontName <> '' then
   begin
-    FontDialog1.Font.Name := FSettings.FontName;
-    FontDialog1.Font.Size := FSettings.FontSize;
+    dlgFont.Font.Name := FSettings.FontName;
+    dlgFont.Font.Size := FSettings.FontSize;
   end;
-  if not FontDialog1.Execute then Exit;
-  FSettings.FontName := FontDialog1.Font.Name;
-  FSettings.FontSize := Abs(FontDialog1.Font.Size);
+  if not dlgFont.Execute then Exit;
+  FSettings.FontName := dlgFont.Font.Name;
+  FSettings.FontSize := Abs(dlgFont.Font.Size);
   FSettings.Save(SettingsFile);
-  for i := 0 to PageControl1.PageCount - 1 do
+  for i := 0 to pgcEditors.PageCount - 1 do
     Tabs[i].ApplyFont;
 end;
 
-procedure TfrmMain.MenuItem15Click(Sender: TObject);
+procedure TfrmMain.actAboutExecute(Sender: TObject);
 begin
   with TfrmAbout.Create(nil) do
   try
@@ -1624,7 +1798,7 @@ begin
     Result := (Editor.Lines.Count > 0) and (Editor.SearchReplaceEx(FSearchText, '', Options, Origin) > 0);
   end;
   if not Result then
-    MessageDlg('Localizar', 'O texto "' + FSearchText + '" não foi encontrado.', mtInformation, [mbOk], 0, mbOk);
+    ShowInfo('O texto "' + FSearchText + '" não foi encontrado.');
 end;
 
 procedure TfrmMain.actFindNextExecute(Sender: TObject);
@@ -1660,7 +1834,7 @@ begin
     ActiveTab.Selector.DiscardAutoSelection;
     Count := Editor.SearchReplaceEx(FSearchText, FReplaceDialog.ReplaceText,
       FSearchOptions + [ssoReplaceAll, ssoEntireScope], Point(1, 1));
-    MessageDlg('Substituir', Format('%d ocorrência(s) substituída(s).', [Count]), mtInformation, [mbOk], 0, mbOk);
+    ShowInfo(Format('%d ocorrência(s) substituída(s).', [Count]));
     Exit;
   end;
 
@@ -1678,19 +1852,19 @@ end;
 procedure TfrmMain.EditorKeyPress(Sender: TObject; var Key: Char);
 begin
   { Sugere depois de uma pausa na digitação de um nome ou de um ponto. }
-  Timer2.Enabled := False;
+  tmrCompletion.Enabled := False;
   FCompletionWaiting := False;
-  Timer2.Enabled := Key in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.'];
+  tmrCompletion.Enabled := Key in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.'];
 end;
 
-procedure TfrmMain.Timer2Timer(Sender: TObject);
+procedure TfrmMain.tmrCompletionTimer(Sender: TObject);
 var
   Editor: TSynEdit;
   Line, Content: String;
   Column: Integer;
 begin
-  Timer2.Enabled := False;
-  if not Assigned(ActiveTab) or SynCompletion1.IsActive then Exit;
+  tmrCompletion.Enabled := False;
+  if not Assigned(ActiveTab) or cmpSQL.IsActive then Exit;
   Editor := ActiveTab.Editor;
   if not Editor.Focused then Exit;
   Line := Editor.LineText;
@@ -1703,7 +1877,7 @@ begin
     Dec(Column);
   end;
   if (Length(Content) >= 2) and not (Content[1] in ['0'..'9']) then
-    Editor.CommandProcessor(SynCompletion1.ExecCommandID, '', nil);
+    Editor.CommandProcessor(cmpSQL.ExecCommandID, '', nil);
 end;
 
 procedure TfrmMain.CompletionExecute(Sender: TObject);
@@ -1713,8 +1887,8 @@ begin
   Unused := 0;
   CompletionSearch(Unused);
   { Não abre a lista quando a única sugestão é o que já foi digitado. }
-  if (SynCompletion1.ItemList.Count = 1) and SameText(SynCompletion1.ItemList[0], SynCompletion1.CurrentString) then
-    SynCompletion1.ItemList.Clear;
+  if (cmpSQL.ItemList.Count = 1) and SameText(cmpSQL.ItemList[0], cmpSQL.CurrentString) then
+    cmpSQL.ItemList.Clear;
 end;
 
 procedure TfrmMain.CompletionSearch(var aPosition: Integer);
@@ -1732,15 +1906,15 @@ begin
     Dec(Start);
   Found := TStringList.Create;
   try
-    BuildCompletion(Content, Start, SynCompletion1.CurrentString,
+    BuildCompletion(Content, Start, cmpSQL.CurrentString,
       ActiveTab.Info.DBType, GlobalConnManager.Find(ActiveTab.Info.aCodConn), FKeywords, Found);
-    SynCompletion1.ItemList.Assign(Found);
+    cmpSQL.ItemList.Assign(Found);
     FCompletionWaiting := Found.Count = 0;
   finally
     Found.Free;
   end;
   aPosition := 0;
-  if SynCompletion1.ItemList.Count = 0 then aPosition := -1;
+  if cmpSQL.ItemList.Count = 0 then aPosition := -1;
 end;
 
 { Histórico, favoritas, snippets, exportação e preferências }
@@ -1768,7 +1942,9 @@ end;
 
 procedure TfrmMain.RunAgain(aInfo: TConnectionInfo; const aSQL: String);
 begin
-  if MayWrite(aSQL, aInfo.DBType) and not Confirm('Este comando pode alterar dados em "' + aInfo.aName +
+  { O aviso de comando destrutivo já pede confirmação. }
+  if MayWrite(aSQL, aInfo.DBType) and not (FSettings.WarnDestructive and
+     (Length(FindDestructive(SplitSQL(aSQL, aInfo.DBType), aInfo.DBType)) > 0)) and not Confirm('Este comando pode alterar dados em "' + aInfo.aName +
     '". Deseja executá-lo?') then Exit;
   OpenQuery(aInfo, aSQL);
   actExecuteSQLExecute(nil);
@@ -1876,7 +2052,7 @@ begin
     for i := 0 to Fields.Count - 1 do
     begin
       Value := Fields.ValueFromIndex[i];
-      if not InputQuery(Snippet.Name, Fields.Names[i] + ':', Value) then Exit;
+      if not AskText(Snippet.Name + LineEnding + LineEnding + Fields.Names[i] + ':', Value) then Exit;
       Fields[i] := Fields.Names[i] + '=' + Value;
     end;
     { As demais linhas acompanham o recuo da atual. }
@@ -1992,10 +2168,12 @@ var
   i: Integer;
   Item: TAction;
 begin
-  for i := 0 to ActionList1.ActionCount - 1 do
+  for i := 0 to aclMain.ActionCount - 1 do
   begin
-    Item := TAction(ActionList1.Actions[i]);
+    Item := TAction(aclMain.Actions[i]);
     Item.ShortCut := TextToShortCut(FSettings.GetShortCut(Item.Name, FDefaultShortCuts.Values[Item.Name]));
+    Item.Hint := StringReplace(StringReplace(Item.Caption, '&', '', [rfReplaceAll]), '...', '', []);
+    if Item.ShortCut <> 0 then Item.Hint := Item.Hint + ' (' + ShortCutToText(Item.ShortCut) + ')';
   end;
 end;
 
@@ -2003,7 +2181,7 @@ procedure TfrmMain.actPreferencesExecute(Sender: TObject);
 var
   Form: TfrmPreferences;
 begin
-  Form := TfrmPreferences.CreateFor(FSettings, ActionList1, FDefaultShortCuts);
+  Form := TfrmPreferences.CreateFor(FSettings, aclMain, FDefaultShortCuts);
   try
     if Form.ShowModal <> mrOK then Exit;
   finally
@@ -2044,9 +2222,15 @@ begin
       Ini.WriteInteger('MainWindow', 'Height', Height);
     end;
 
-    Ini.WriteInteger('MainWindow', 'SplitterPosition', PairSplitter2.Position);
+    Ini.WriteInteger('MainWindow', 'SplitterPosition', pnlExplorer.Width);
+    Ini.WriteBool('MainWindow', 'Explorer', pnlExplorer.Visible);
   finally
     Ini.Free;
+  end;
+  try
+    FSettings.Save(SettingsFile);
+  except
+    on E: Exception do LogError('Falha ao gravar as preferências: ' + E.Message);
   end;
 end;
 
@@ -2054,6 +2238,7 @@ procedure TfrmMain.LoadWindowLayout;
 var
   Ini: TIniFile;
   FileName: String;
+  Title: TRect;
 begin
   FileName := LayoutFile;
   if not FileExists(FileName) then
@@ -2070,7 +2255,17 @@ begin
     Top := Ini.ReadInteger('MainWindow', 'Top', Top);
     Width := Ini.ReadInteger('MainWindow', 'Width', Width);
     Height := Ini.ReadInteger('MainWindow', 'Height', Height);
-    PairSplitter2.Position := Ini.ReadInteger('MainWindow', 'SplitterPosition', PairSplitter2.Position);
+    { Monitor desligado ou resolução menor: sem a barra de título à vista, a janela
+      não poderia ser arrastada de volta. }
+    Title := Bounds(Left, Top, Width, 30);
+    if not Assigned(Screen.MonitorFromRect(Title, mdNull)) then
+    begin
+      Width := Min(Width, Screen.WorkAreaWidth);
+      Height := Min(Height, Screen.WorkAreaHeight);
+      Position := poScreenCenter;
+    end;
+    pnlExplorer.Width := EnsureRange(Ini.ReadInteger('MainWindow', 'SplitterPosition', pnlExplorer.Width), 120, 1200);
+    pnlExplorer.Visible := Ini.ReadBool('MainWindow', 'Explorer', True);
 
     if Ini.ReadBool('MainWindow', 'Maximized', False) then
       WindowState := wsMaximized;
@@ -2078,5 +2273,10 @@ begin
     Ini.Free;
   end;
 end;
+
+initialization
+  { O Lazarus 5 grava esta propriedade, com o valor padrão, ao salvar o formulário;
+    o 4 não a conhece e não abriria a janela. }
+  RegisterPropertyToSkip(TSynCompletion, 'BackSpaceAction', '', '');
 
 end.

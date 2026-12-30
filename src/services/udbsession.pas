@@ -38,7 +38,9 @@ type
     FCancelReady: Boolean;
     FCancelHandle: Pointer;   // PGcancel, no PostgreSQL
     FBackendId: String;       // CONNECTION_ID(), no MySQL e no MariaDB
+    procedure ConnectWithReason;
     procedure PrepareCancel;
+    procedure CheckEncryption;
     procedure ReleaseCancel;
     function GetConnected: Boolean;
     function GetDBType: TDBType;
@@ -57,6 +59,9 @@ type
     class function SupportsCancel(aType: TDBType): Boolean;
     property Info: TConnectionInfo read FInfo;
     property DBType: TDBType read GetDBType;
+    { Como a conexão está cifrada, segundo o servidor; '' se não estiver ou se ele
+      não informar. }
+    function Encryption: String;
     property Connection: TSQLConnection read FConnection;
     property Transaction: TTabTransaction read FTransaction;
     property Connected: Boolean read GetConnected;
@@ -83,6 +88,7 @@ type
     FInfo: TConnectionInfo;
     FErrorMessage: String;
     FServerVersion: String;
+    FEncryption: String;
   protected
     procedure Execute; override;
   public
@@ -90,12 +96,13 @@ type
     destructor Destroy; override;
     property ErrorMessage: String read FErrorMessage;
     property ServerVersion: String read FServerVersion;
+    property Encryption: String read FEncryption;
   end;
 
 implementation
 
 uses
-  dynlibs, ctypes, uconnfactory, sqlite3dyn, postgres3dyn, ibase60dyn;
+  dynlibs, ctypes, uconnfactory, sqlite3dyn, postgres3dyn, ibase60dyn, mysql80dyn;
 
 { TTabTransaction }
 
@@ -162,6 +169,27 @@ begin
   Result := FInfo.DBType;
 end;
 
+{ No MySQL, a SQLDB informa apenas que não conectou; a causa fica na biblioteca. }
+procedure TDBSession.ConnectWithReason;
+var
+  Reason: String;
+begin
+  try
+    FConnection.Open;
+  except
+    on E: ESQLDatabaseError do
+    begin
+      if (DBType in [dbMySQL, dbMariaDB]) and Assigned(FConnection.Handle) and Assigned(mysql_error) then
+      begin
+        Reason := Trim(StrPas(mysql_error(FConnection.Handle)));
+        if (Reason <> '') and (Pos(Reason, E.Message) = 0) then
+          E.Message := E.Message + LineEnding + Reason;
+      end;
+      raise;
+    end;
+  end;
+end;
+
 procedure TDBSession.Open;
 begin
   if Connected then Exit;
@@ -170,7 +198,7 @@ begin
   try
     FTransaction.DataBase := FConnection;
     FConnection.Transaction := FTransaction;
-    FConnection.Open;
+    ConnectWithReason;
     HoldClientLibrary(DBType);
     if DBType = dbSQLite3 then
       { Aguarda bloqueios curtos de outras abas em vez de falhar na hora. }
@@ -180,12 +208,51 @@ begin
         SQL Server recusa XML, índices filtrados e colunas calculadas. }
       FConnection.ExecuteDirect('SET ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, CONCAT_NULL_YIELDS_NULL, ' +
         'ANSI_NULL_DFLT_ON ON');
+    CheckEncryption;
     PrepareCancel;
     if FTransaction.Active then FTransaction.Rollback;
   except
     Close;
     raise;
   end;
+end;
+
+function TDBSession.Encryption: String;
+var
+  Query: TSQLQuery;
+begin
+  Result := '';
+  Query := TSQLQuery.Create(nil);
+  try
+    Query.DataBase := FConnection;
+    Query.Transaction := FTransaction;
+    case DBType of
+      dbPostgres: Query.SQL.Text := 'SELECT version FROM pg_stat_ssl WHERE pid = pg_backend_pid() AND ssl';
+      dbMySQL, dbMariaDB: Query.SQL.Text := 'SHOW SESSION STATUS LIKE ''Ssl_version''';
+      dbFirebird: Query.SQL.Text := 'SELECT RDB$GET_CONTEXT(''SYSTEM'', ''WIRE_CRYPT_PLUGIN'') FROM RDB$DATABASE';
+      else Exit;
+    end;
+    try
+      Query.Open;
+      if not Query.EOF then
+        Result := Trim(Query.Fields[Query.FieldCount - 1].AsString);
+      Query.Close;
+    except
+      { Versão antiga do servidor, sem essa informação. }
+      if FTransaction.Active then FTransaction.Rollback;
+    end;
+  finally
+    Query.Free;
+  end;
+end;
+
+{ Uma biblioteca antiga pode ignorar a opção em vez de recusá-la. No PostgreSQL
+  ela não conecta sem criptografia. }
+procedure TDBSession.CheckEncryption;
+begin
+  if (FInfo.aTLS in [tlsRequire, tlsVerify]) and (DBType <> dbPostgres) and (Encryption = '') then
+    raise Exception.Create('Não foi possível confirmar que a conexão está cifrada, como esta conexão exige. ' +
+      'Verifique a versão da biblioteca cliente e do servidor.');
 end;
 
 procedure TDBSession.Close;
@@ -384,6 +451,7 @@ begin
       except
         { Nem todo driver informa a versão; a conexão já foi comprovada. }
       end;
+      FEncryption := Session.Encryption;
     finally
       Session.Free;
     end;

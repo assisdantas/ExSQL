@@ -49,3 +49,6 @@ desktop.ini
 
 # Documentos internos
 SPEC.md
+
+# Pacotes gerados
+dist/

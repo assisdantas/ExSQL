@@ -1,481 +1,308 @@
 object frmMain: TfrmMain
-  Left = 229
+  Left = 190
   Height = 720
-  Top = 100
+  Top = 118
   Width = 1344
   Caption = 'ExSQL'
   ClientHeight = 720
   ClientWidth = 1344
-  Menu = MainMenu1
+  Menu = mmnMain
   Position = poScreenCenter
-  LCLVersion = '4.0.0.4'
+  LCLVersion = '5.0.1.0'
   OnClose = FormClose
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnDestroy = FormDestroy
-  OnResize = FormResize
-  OnShow = FormShow
-  object StatusBar1: TStatusBar
+  object stbMain: TStatusBar
     Left = 0
     Height = 23
     Top = 697
     Width = 1344
-    Panels = <
+    Panels = <    
       item
-        Width = 260
-      end
+        Bevel = pbNone
+        Style = psOwnerDraw
+        Width = 200
+      end    
       item
+        Bevel = pbNone
+        Style = psOwnerDraw
         Width = 50
       end>
     SimplePanel = False
+    OnDrawPanel = stbMainDrawPanel
   end
-  object PairSplitter2: TPairSplitter
+  object pnlExplorer: TPanel
     Left = 0
     Height = 697
     Top = 0
-    Width = 1344
-    Align = alClient
-    Position = 250
-    object TPairSplitterSide
-      Cursor = crArrow
+    Width = 250
+    Align = alLeft
+    BevelOuter = bvNone
+    ClientHeight = 697
+    ClientWidth = 250
+    Constraints.MinWidth = 120
+    TabOrder = 0
+    object tvwConnection: TTreeView
       Left = 0
-      Height = 697
+      Height = 671
+      Top = 26
+      Width = 250
+      Align = alClient
+      ReadOnly = True
+      RightClickSelect = True
+      TabOrder = 0
+      Options = [tvoAutoItemHeight, tvoHideSelection, tvoKeepCollapsedNodes, tvoReadOnly, tvoRightClickSelect, tvoShowButtons, tvoShowLines, tvoShowRoot, tvoToolTips, tvoThemedDraw]
+      OnDblClick = tvwConnectionDblClick
+      OnExpanding = tvwConnectionExpanding
+      OnSelectionChanged = tvwConnectionSelectionChanged
+    end
+    object tbrTree: TToolBar
+      Left = 0
+      Height = 26
       Top = 0
       Width = 250
-      ClientWidth = 250
-      ClientHeight = 697
-      object Panel4: TPanel
-        Left = 0
-        Height = 697
+      AutoSize = True
+      ButtonHeight = 26
+      ButtonWidth = 26
+      EdgeBorders = []
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 1
+      object tbtnNewConn: TToolButton
+        Left = 1
         Top = 0
-        Width = 250
-        Align = alClient
-        ClientHeight = 697
-        ClientWidth = 250
-        TabOrder = 0
-        object tvwConnection: TTreeView
-          Left = 1
-          Height = 669
-          Top = 27
-          Width = 248
-          Align = alClient
-          ReadOnly = True
-          TabOrder = 0
-          Options = [tvoAutoItemHeight, tvoHideSelection, tvoKeepCollapsedNodes, tvoReadOnly, tvoRightClickSelect, tvoShowButtons, tvoShowLines, tvoShowRoot, tvoToolTips, tvoThemedDraw]
-          OnDblClick = tvwConnectionDblClick
-          OnExpanding = tvwConnectionExpanding
-          OnSelectionChanged = tvwConnectionSelectionChanged
-        end
-        object ToolBar2: TToolBar
-          Left = 1
-          Height = 26
-          Top = 1
-          Width = 248
-          ButtonHeight = 22
-          ButtonWidth = 22
-          Caption = 'ToolBar2'
-          Images = ImageList1
-          TabOrder = 1
-          object ToolButton6: TToolButton
-            Left = 57
-            Top = 2
-            Action = actNewConn
-          end
-          object ToolButton7: TToolButton
-            Left = 81
-            Top = 2
-            Action = actEditConn
-          end
-          object ToolButton1: TToolButton
-            Left = 105
-            Top = 2
-            Action = actCopyConn
-          end
-          object ToolButton8: TToolButton
-            Left = 129
-            Top = 2
-            Action = actDeleteConn
-          end
-          object btnConnect: TToolButton
-            Left = 1
-            Top = 2
-            Action = actConnect
-          end
-          object ToolButton10: TToolButton
-            Left = 25
-            Top = 2
-            Action = actDisconnect
-          end
-          object ToolButton11: TToolButton
-            Left = 49
-            Height = 22
-            Top = 2
-            Caption = 'ToolButton11'
-            Style = tbsSeparator
-          end
-          object ToolButton9: TToolButton
-            Left = 153
-            Height = 22
-            Top = 2
-            Caption = 'ToolButton9'
-            Style = tbsSeparator
-          end
-          object ToolButton12: TToolButton
-            Left = 161
-            Top = 2
-            Action = actEditSQL
-          end
-        end
+        Action = actNewConn
       end
-    end
-    object TPairSplitterSide
-      Cursor = crArrow
-      Left = 255
-      Height = 697
-      Top = 0
-      Width = 1089
-      ClientWidth = 1089
-      ClientHeight = 697
-      object ToolBar1: TToolBar
-        Left = 0
+      object tbtnEditConn: TToolButton
+        Left = 27
+        Top = 0
+        Action = actEditConn
+      end
+      object tbtnCopyConn: TToolButton
+        Left = 53
+        Top = 0
+        Action = actCopyConn
+      end
+      object tbtnDeleteConn: TToolButton
+        Left = 79
+        Top = 0
+        Action = actDeleteConn
+      end
+      object tbtnConnect: TToolButton
+        Left = 105
+        Top = 0
+        Action = actConnect
+      end
+      object tbtnDisconnect: TToolButton
+        Left = 131
+        Top = 0
+        Action = actDisconnect
+      end
+      object tbtnRefresh: TToolButton
+        Left = 157
+        Top = 0
+        Action = actRefresh
+      end
+      object tbtnTreeSep1: TToolButton
+        Left = 183
         Height = 26
         Top = 0
-        Width = 1089
-        ButtonHeight = 22
-        ButtonWidth = 80
-        Caption = 'ToolBar1'
-        Images = ImageList1
-        List = True
-        ShowCaptions = True
-        TabOrder = 0
-        object ToolButton2: TToolButton
-          Left = 1
-          Top = 2
-          Action = actExecuteSQL
-          DropdownMenu = PopupMenu2
-          Style = tbsDropDown
-        end
-        object ToolButton3: TToolButton
-          Left = 93
-          Height = 22
-          Top = 2
-          Caption = 'ToolButton3'
-          Style = tbsSeparator
-        end
-        object ToolButton4: TToolButton
-          Left = 101
-          Top = 2
-          Action = actCommit
-        end
-        object ToolButton5: TToolButton
-          Left = 181
-          Top = 2
-          Action = actRollback
-        end
-        object ToolButton13: TToolButton
-          Left = 261
-          Top = 2
-          Action = actCancelExecution
-        end
+        Style = tbsSeparator
       end
-      object Panel1: TPanel
-        Left = 0
-        Height = 671
-        Top = 26
-        Width = 1089
-        Align = alClient
-        Caption = 'Panel1'
-        ClientHeight = 671
-        ClientWidth = 1089
-        TabOrder = 1
-        object PageControl1: TPageControl
-          Left = 1
-          Height = 669
-          Top = 1
-          Width = 1087
-          Align = alClient
-          TabOrder = 0
-          OnChange = PageControl1Change
-        end
+      object tbtnEditSQL: TToolButton
+        Left = 191
+        Top = 0
+        Action = actEditSQL
       end
     end
   end
-  object FontDialog1: TFontDialog
+  object splExplorer: TSplitter
+    Left = 250
+    Height = 697
+    Top = 0
+    Width = 5
+    MinSize = 120
+  end
+  object pnlMain: TPanel
+    Left = 255
+    Height = 697
+    Top = 0
+    Width = 1089
+    Align = alClient
+    BevelOuter = bvNone
+    ClientHeight = 697
+    ClientWidth = 1089
+    TabOrder = 1
+    object tbrMain: TToolBar
+      Left = 0
+      Height = 26
+      Top = 0
+      Width = 1089
+      AutoSize = True
+      ButtonHeight = 26
+      ButtonWidth = 26
+      EdgeBorders = []
+      List = True
+      ParentShowHint = False
+      ShowCaptions = True
+      ShowHint = True
+      TabOrder = 0
+      object tbtnNew: TToolButton
+        Left = 1
+        Top = 0
+        Action = actNew
+        ShowCaption = False
+      end
+      object tbtnOpen: TToolButton
+        Left = 27
+        Top = 0
+        Action = actOpen
+        ShowCaption = False
+      end
+      object tbtnSave: TToolButton
+        Left = 53
+        Top = 0
+        Action = actSave
+        ShowCaption = False
+      end
+      object tbtnMainSep1: TToolButton
+        Left = 79
+        Height = 26
+        Top = 0
+        Style = tbsSeparator
+      end
+      object tbtnExecuteSQL: TToolButton
+        Left = 87
+        Top = 0
+        Action = actExecuteSQL
+        DropdownMenu = pmnExecute
+        Style = tbsDropDown
+      end
+      object tbtnCancelExecution: TToolButton
+        Left = 151
+        Top = 0
+        Action = actCancelExecution
+      end
+      object tbtnMainSep2: TToolButton
+        Left = 205
+        Height = 26
+        Top = 0
+        Style = tbsSeparator
+      end
+      object tbtnCommit: TToolButton
+        Left = 213
+        Top = 0
+        Action = actCommit
+      end
+      object tbtnRollback: TToolButton
+        Left = 265
+        Top = 0
+        Action = actRollback
+      end
+      object tbtnMainSep3: TToolButton
+        Left = 318
+        Height = 26
+        Top = 0
+        Style = tbsSeparator
+      end
+      object tbtnFormatSQL: TToolButton
+        Left = 326
+        Top = 0
+        Action = actFormatSQL
+        ShowCaption = False
+      end
+      object tbtnFind: TToolButton
+        Left = 352
+        Top = 0
+        Action = actFind
+        ShowCaption = False
+      end
+      object tbtnMainSep4: TToolButton
+        Left = 378
+        Height = 26
+        Top = 0
+        Style = tbsSeparator
+      end
+      object tbtnExport: TToolButton
+        Left = 386
+        Top = 0
+        Action = actExport
+        ShowCaption = False
+      end
+      object tbtnQueryHistory: TToolButton
+        Left = 412
+        Top = 0
+        Action = actQueryHistory
+        ShowCaption = False
+      end
+      object tbtnSavedQueries: TToolButton
+        Left = 438
+        Top = 0
+        Action = actSavedQueries
+        ShowCaption = False
+      end
+      object tbtnSnippets: TToolButton
+        Left = 464
+        Top = 0
+        Action = actSnippets
+        ShowCaption = False
+      end
+    end
+    object pnlEditors: TPanel
+      Left = 0
+      Height = 671
+      Top = 26
+      Width = 1089
+      Align = alClient
+      BevelOuter = bvNone
+      ClientHeight = 671
+      ClientWidth = 1089
+      TabOrder = 1
+      object pgcEditors: TPageControl
+        Left = 0
+        Height = 671
+        Top = 0
+        Width = 1089
+        Align = alClient
+        TabOrder = 0
+        OnChange = pgcEditorsChange
+      end
+    end
+  end
+  object dlgFont: TFontDialog
     MinFontSize = 0
     MaxFontSize = 0
     Left = 920
     Top = 352
   end
-  object OpenDialog1: TOpenDialog
+  object dlgOpen: TOpenDialog
     Filter = 'Scripts SQL (*.sql)|*.sql|Todos os arquivos (*.*)|*.*'
     Left = 848
     Top = 352
   end
-  object SaveDialog1: TSaveDialog
+  object dlgSave: TSaveDialog
     DefaultExt = '.sql'
     Filter = 'Scripts SQL (*.sql)|*.sql|Todos os arquivos (*.*)|*.*'
     Left = 776
     Top = 352
   end
-  object ImageList1: TImageList
-    DrawingStyle = dsTransparent
-    Height = 20
-    Width = 20
-    Left = 568
-    Top = 280
-    Bitmap = {
-      4C7A1900000014000000140000005E1C00000000000078DAED9D095C13C71AC0
-      B1C77BAFC76B0B8855B45A6D3D40459288D27A6035415051B9B4E2C17D2508A2
-      4F0E51402CE2C1215A514E01A9228AD5AA550EC116AB7258B55EE04D1054AAB6
-      DAC3429079F32D0496CD6EB29BA4AFC7637FBFEFC76633F3E79B996FBE99CD5C
-      3A3ACAAF052293D79C45A34C41E05E4783CB5DC8337215F16B5C44FC7D840879
-      D5CE9682616CE34B4FC5BD525B96A42B17DF99E6517E76E3FCE49FE11E9E91C3
-      401C3AD6BDCA84490DE5F1BF35542420B914ED0844950756767C867B78460E03
-      71202E95575F9E10DC251C0781B8545EC3D98D031ACA13AE9E3DB80A25AD98CB
-      4A202CC4A9AFDAD49F2ECD58F755B7BEDE80CA7605B112088B792B99CA03EBED
-      C93DADF11E4CBCBB15F136F270F989DE08971D717F665F2821700FCFE03B79B8
-      7BE59B6630F11A2A3699C9C3ADF79B892E174411F7FB37FB1002F7978EAD41EB
-      17CF2497EF6866FD62DF91874B5CEE80CE1E0857E0551D588536073974F0EACE
-      24F663E25DBA14F10F9C1FAD102E39DC0995E5062BF0CA7607A114FC5D7BDEB5
-      421C6575A4A122FE2184CD8E76E9B05D32AF286309CA5EEBDCAE5FFC435575AE
-      BE22E11284DD13E7890E6D9328F00E6D13A3BC78AF36FD7058553CFC3F8B21EC
-      1749129497E0A9C0031630DBF52B56CD4BC881B0A7F342D1D1547F225EC9CE65
-      A874E77F887B7806DFB597478E4A5E7942346B7BC66155F1EE96C70EC1E978AC
-      9A17FFB8EEF4A6C16CFC607D556CCFFACAF859D8F61DE904BE83303ADD975A97
-      9740F0326E9B125D45BCEF5C84020F4D588E8E8EFFC06D5C3E66457A59087AE2
-      BF47D46656A1977BEF2A2DE645C7DFD639F3F00D78B4708A99BE8B907F9E332B
-      0FBDA853FE74974EC553D42EA780097A62D9C4552F9DF2277B492C42404F483B
-      E4A7A62C90DEBB4F14417E6A90C64E297FB28FF85FDDACDF87852FA1C4676FAF
-      7DA7E8587BB9B2E0C2767EF19F5FDDFD4C53BDE0721509C6623BCF833403B3D7
-      DE536AB3DA758B7715F2D38189FBB697457EE23C9D52F492BA7E0333320826D6
-      137FECD1ED9535BF2250C40BD9529F115975E26920700FCFB87252A5817A5952
-      F1BAEC3AC93D2C882C597592866CA924E6B35A5F5D36AC4CA97862B654DC48E5
-      2870A592073B6BFD26A862E17435A96275EA2A6E6262421A99F4CABC25268449
-      4FBAB4E3FFB59E498F753B1D0861D415E7A74239D2E4BD5C62B2EC095192EEFB
-      E472CF914A462ACB27553C224F6AC5C33BCAA1CECF9AFCDD8E9BBE68DD678E68
-      5D8E0321212B2D09917F86EF14F2532AB692F3E09E9AFF5C79B85CA676F27C46
-      6833BD909784DDAB5F1EF50875F57150E6EADA0BAE9B6BA9F6073609B6C9D99E
-      B1ADECB81DF0165D1D81BAC3A5BE65D7897FCBAA158F5756870926839E54BD54
-      B1C86987FCA42B23C87BC82FA634AAF2A7600760EF203BEF2C36A696E35FF942
-      65877565270A6CB62D71492ADF1EBBB8E544A123485EC4B22890759E8EB9DF1F
-      CA9F9FE0EB94793E63AB9D525671715F5949C1BD96D242941D22419733B723B8
-      07298A5D4DC83A0F07F4C391CFD1567F6724DDBB13C94A0BB7228468F3B3A5B4
-      20501E9F8E97B362315A357F7A171E7CC7C49495164432F16EEFCE443B96FBA0
-      9C503FF4DBF1A35D78841C2F5AA48C77246625DA89E3DEDCBD4341AAB35350E8
-      5C4BF4E4E8C10E1EC455C67B56F425DABF7A39A10755B62F714317D23FEDD48D
-      058FABFC2F794DC54789BC8F5C68A35432837C89B0AA78A79362D18E201FD45C
-      52C0A80F7C97B1DC9B08AB8A27B75D55692C4D882644535EED9E6C54B13D1EFD
-      5A7804C9DAD3A0090F58CBEC3F422BE659A1B4659EE8978243B4BC9692C23036
-      3CD00B587772B3D0F23922B4D6D51EFD70287F359587F3781CD6BF954DFEA52F
-      F52458D2BC9DE8ABC49856C98C71E7C416C6AF2BA4F978E1CCFCA8E5A73E8F0A
-      AEC4FAE63109AE6BFBC3E7CF7870E093E093E0DF9C45BC8FF1BBC6576E333FFC
-      B7828F8FD079014495AF047D80E1221238C3673711DFC545C82BD0C4FF92992E
-      53F9135C44BC6F35F5E96D4C5E01B0160A05FDFF4AED51ED75DDE1D21ADD651B
-      83871C3B96DB6F535DB56E3048E6C6413920E15EC615572A7A857FE23FECEBAF
-      BFEC1D76FBF6807F2963D555EBFD5657A387B6AD198CBE3E6C88E01E243F7500
-      21516263547DD600C5050D45674FBC0DDF1D636212BAB4C7A7E3C5870E45CBE7
-      9B50798CCCBA1ADD4826DEC5D3BDD0E71903D01799FD91B45A0F6D0C1A86BEED
-      E421698D9E9F32DEC1ACFE68FDD261E868EE3B0A02DF819EB72EEA77F020AE32
-      1EE87074F73B2863E32094B1E1BD2E929338087DFBF5DB24966A1E77F9DFF16E
-      9CEF89227D8C51A8CB0814E6462FF05DA4AF31BA71A1A74ADE17D9FD5166DC7B
-      2A75DA81C34058553CB9EDAAE2750DF717E4B5D7377578D26ADD207A7FA0FB8C
-      330FC7B95DA36744E713EE5CD333CE8A7B6FD7CE4D830EE03AB94E99401808CB
-      C4EABED4FCCDCBC2E2255721FF0BDCDEDDEC2242DE067578305EEF2AE21FA03C
-      EEE12AE21D6BFFAD92D3653B7F06DFD6C9B652A7E2A91759866ECD89B1FBD8E6
-      3BEA7305A9FCA9CB58FC9B5F5CE11BE49723DAF1833D5FD33E57FC7DFAE9AA0E
-      60F94FC359C5512EB794F1FAEC2E45B316CD450E73A7B312C739D62DB85F741D
-      97E3522AEFC5530F919DD36CF4EF821AF6FA953F69747434FE072EC31B54DE80
-      CC23686C4434B7F4629EBB25EF7D1711BF88CAFB28702932D85FC199478C4B09
-      79AE64DECB65F7D1EC05F6F03D671ED6ED82B3C5A8B7C8BCC1DBF3102F269173
-      F91AEC3BFD18E6B350CBD7D2D70BBD75F83BCEBCB12BA37E759BC2B327F35E38
-      FD085979B9AB657F565E6E4DCE16166D7DAC533FEAE9543C69D1C89ECB9F9EED
-      52892B9E2CC1F24C3DDE937BF8AF05ED3860D98FBA9C85E1F792EE4BB30BDA65
-      FCBE7002B7FD8FB03C66298F204E7DB5FE30C5FE0BC152AB7F8ADF814A15E686
-      55EB3E509B87E32AF2F41AD5E7E9352AE3C1FBCF278B8D954A5CF050D6BC9BDF
-      E9A36BB85FAE4C200C5B9EB6D37BE4B3FEC4FB9A5CE0F39F89A7EDF42A2B8F9B
-      5DDE2B35B797AD9183FFA0F46AB7BE69DB1F80CF81E75CFD15C4B97B557F68B7
-      C7EF1E3FFFBDC6CF55E9C975FC9C2ADBCA5D51D61DB1DAE3E76449BDE089FC9C
-      C7A31DD77DD41E3F278D69A365011FA14D5F3A711A3F67924F526D51F886E94C
-      FF8B71FC3C03A705C6A3715E773C4B3AED8AFC3D261063F50CE5C23C7E8ED3B5
-      6AFD34B47CB9906067DDF645FE9E1351D249178DC6CF37E4CE418BDD27A0D088
-      A9684DF26CAD8C9F6F2D73462BD75A133A6B6BFC5CD53875F7F8F9FFE7F8B9E2
-      58127A212DAD69446AAA6C1A08DCC333CEED472AD2C3F1D761B99796D682BA8A
-      AC014B4C521262D57EA4A5354FC49C46458E02F7414A4AF30416AC26D5AC3681
-      B04CCCF63436B26591F5A44B3B7EBE9E1C6E7BD20F686B62AD427C7806DF5198
-      31D472A4E63DC493D83BA0CD71D73A9EC13D3C53FC3FB2FBE472CFC8681A4997
-      962D0937909FA3234A8CADE9724F173625A5A9C39FA6A7CBAC99F2073862FBD9
-      486C378B91D55E36569D6521B352CAB353CD4B49914DED2C8BA611DA4C6F5BBD
-      02BB57AF3C70FAEAA97342A0CC35B01785F6036C126C530D7BBEBF6307A2F5AD
-      5077B8D437CCFA2D3DBD59A9CF07263B3D65F755B128698FA196913CEF21BF98
-      D2A8CA9F821D80BDB7093246DDBF7F31B51946A9A92D27705E3FC2F298A53C82
-      38C9C96898220F585C6DB9434A69FCF303F579B2078AFAD1B51DCD6CDBA54636
-      BC80796E68F1DC05283EE6AC5678120707ECF76EA1A58B2428D87325DAF669A3
-      C63CF9FD86A85224719C83A28272505A6A93C63C90E4ED4FD1CAC5F1C8FF6397
-      2E4C757929046F13F29FE7AC318F482FFE1CB92C5DA3F4CACB63E9227F94B4A5
-      5E337B7172C5F6321FDB4BA556EC2535557D7BD67E7DD3AE3F009F03CFB9FAAB
-      B638A8FBF7AB3FF9E5686EFE8AAB889FEF2AE45F7215F24EBA4E3635D684E762
-      C9737311F18879862E42C1481711BF92712E32EE23345426783794279C3C7738
-      FC6284FBD41B0AE3FC42BE27668476F045BC6F41676AB8876712DFA82F4FD80B
-      6B58BFFA6C395A3A67C24F214E16426AB8F95663DEC0BC7AACE77E987B80EF0F
-      52C3DC2D4F30C53A5DAF2F8F47B9B1EE68F9BC49F7C2E64E7887291D1F4F1EFB
-      36A4134B31753E64C39984450DE5F1BFDC29DB80E20267B7467A5895C318378B
-      ACEC81F50B7615F14A17884C7ADD2E8DF8174E5B2AA4EFE2D128B462E194E71B
-      02666DE15A3EAE96FC196E96FCCBDFE4065F97AFF98D70B3FC6DEB8A398BD429
-      6F37216FB4FB349E5180C3F80787B7F9B5B6AF5DAFBF7F26CE9C5B1F52E7059C
-      D6689813097345600EA8BFDD87271296D93FAE3B1D47EC7700EBFCD9B0C8E5B1
-      ACEB5E113D3CA699AD0C9EFFD1BD6B2531F2B5D3C9CAD6B277D88B90D95EDC84
-      82E9E299E675E5F961EDFB38C45731ED7D00F6EC2A1484A8B26798DFE2356D4C
-      F5DE4D5EDF43FAB12D36D2EDF740D437212FAAAD6C4D47E17A5CA52C2D1E5666
-      5B24B33EB8B178F6877796388CBF48E70FDAF7C5B8AC0D7FD07DB5DBC894D13C
-      9C9F5771BE5E817B4D796D6B3C4DAD09C1F75CE25EBBA6F7465DB5DEAEFCB401
-      3FFA3B983C13DB9A3C11CF36917DB9ABDFCF20700FCFE0BBFDE9FD7FC4613FFB
-      FEAAFEBF99787535BAABB531B7B3634CAF462F8FFBD89B5EDEDF8D778361EC16
-      9E73E5C5040E4391DEF463B7F03CDC6B783D5B1EE880C32B4DEFF205231F3A4D
-      1FA9CB860773B1618E37DCA7AF7F8F184B960B7C86E721CEC31B5DAD4C0DB8F2
-      4E17F441270E1A76C899C23E1AF1A863EAF2F90CEAF2A863EAF059131E93A8CB
-      2397C7C1CCFEAC78B86EA7B1298FF3277BB1E35DD33397D6E8FEDC31AFE1A23E
-      0A5A30125DA930A0AD1FF07CB183C90F5E3304AF32D974ED557D439C6EDBBBD5
-      7A8E20F1214393021C4DCEFB3B8EFA4E411C4CCEFBD99A8AFF2E6D11F43F705B
-      5408F322C982FB86C5DE8EE66B7438ACF3C7ACF130E7D6D9C2AC37D477B2241C
-      9E6B171A61F9D4CBD62C9B2DD3452470843996B4636A75924930561AB6C6EAA9
-      B7DD98DD74EB81F2A481AF644BC5F3B3EB245E20515B662506858AF292BF750B
-      084F9CB190CA6B1F5345A1ABA7FEE4653F369BCACBAE13EFA71BB74B2C5A88C2
-      A2AD5BC8E3BB597725FAD9524909FEBE0A33AB167B4C94BA4DE17D40193FBFCF
-      C45B19330DEE9F91995DF21AE70BE44FD7F155FAB1FDCDC50BD18A286B945EE3
-      8DD26ABC9A92CFB93B6AC283F1649C8F68E992C98484464CFD59131ECD3879E3
-      1FC9DB5CB2B0236D64D952B2483DFD6A7D51F279770581E7DAD40F9EABC34B39
-      EFD1B94E1F4BDA652FA5F907EFACF00EE43C45308996774E392F76FFDC27F06E
-      421617217F3DD52F285BBF4F917B6CFC4996549CCC6E7E806407EBB947757E93
-      B3EFFA39324AAD4494871C5FFCABB713B02E11B70BBBA8ED843281B6C04DC8F3
-      A1F7EDFC5DF8FB05D476429978588DEC87E39C5E38C564088D7D97CAFB0CF7CE
-      BFFD9AB4E6AD89776BF484AA2468E1F0FD3BD6BDBF843ABF4ECE7B70C9E075FC
-      CE73836DDF1ED697C1DA3B2CADB8EFE34DE5D557EB8ED3608E6211955777557F
-      9236E628B2E141FF16FA6ADAE2C17A4B791FF7CFC283349617F72604D65E423F
-      5CFEF95C592FCEBC1307FB123A8144FB1BA100C7511D9FA9F364FF4AF907F51B
-      7C8232DEC553BD68E702D3F1C04F40DD5E3E6FC481CE359A9ACDB9759B3A7A68
-      72F4FB01501FB5358717FC445BDD568359ADF719C33B9237AC3986FACD5670F8
-      1CFC2ED4EFEFFA1B196FA061FF45D6A336F4D27BED256DF00C0C0C74AC470F0E
-      03BBEDADFBFA9B6CE2CC0E341B1EB6675608F407B2EF4AF2E8646DA6FD2D376B
-      C165CC1CC4C419666E68B8532ACE633BA7704BE922E4653BE6C1D877FB195259
-      F621A38C70182997F98E4CBCA11FF47D03BFD35CA7847F86A5449DF486E6CD5E
-      D385552BC91DF681A1BE3AE581E3BD8C198F497DB26263F37E8CF3F24C07F556
-      6A2FB82C479375B30D349BA8893DE1F8B6649EDDD2B1AF68C2C3FA4D27F36605
-      8ED1D78C37662099179C67EBA6691DC2B67296C4BCEF13623850135EE85EBBD9
-      14DBFB3E74CF2CF1ECC0D17D8608FAA8356728A7CE2F43595D48AF95ACE6C21B
-      62DEEFA58C5AC9764626AE13EAE8B9E40B0798FF7D124B2B8599AD499EDA2F35
-      EB856D6912B64F7B2C0ED8F7F4FEBBB50D50C7A1AE431BA129ABF75BAFBF81DF
-      3F8F5A0906470D78F34D8DE6A9613FD6DF75EAD88BDE613977FC76B5E4D18964
-      57CB0EDBB092E031F6E14AC7D2CC07F63374B399FCC077D35984E3B193DDCF3F
-      3734B23064E4CDE0C86B93860FE7851BA99B5E2C25589E5198D7FA0E9BF886BA
-      E5616834515FBCFBF91E32D376E5F12855F6026D0453987EC6935E90EC929590
-      988F0C874DD2A8EF31C62EDC82ACA3997D385F13DE58DBC857BBF0EC56CDD288
-      E710AEDF55BF55D3346A73C28EBB937963EC2206A8CB32F40D1F84190F48BC2A
-      AE8C3E4326F5186D1FDEC72EECB818C7FF9EACDBACC8E3ACF3CE2FEF7994B23A
-      E293F39CD3986B7BBDA06505EE7E9E826DF1258EBC6C0AA715FB99937396964C
-      552BEF8D2C7A63FFE480EDD51ECBA4B1B6E1BDBA47ED152F33339D1E817EAFF4
-      5A2279B58F32F1767BAD1FEFFDDE86A3DEEBD3A75D7A1918BCDAC5B7497C5F32
-      C6EF81B7D9BC4716EFEB8B16DB8FAA7615F14FB6CB37AE42DE45DE3B7D8C3ADF
-      29F5F6707937C5E9E8F2DBF0B4518327613F9C4B7A473DA1096FD47B6F1BE0F7
-      FB137F242F3F6D00DAB3ED5DADF1EE5CD123D6C4C39E5A817EFFE2C4AB38DEBB
-      CB7A71B9ECC73A2E9D37122DB1E16FE6C2ABD4324F597A611CF8CF581E7FA8FD
-      5DD3ACBE598F1AFC918B88974BF2074658C75BACFC417E5F14E060F29D8B9057
-      D42E27B05C1C3BB05F9735020201F65712EEFECA14FBAB3EAFBFDEBD8643CB17
-      3A764CAFA5B4B040565AF8485652F89895E0B02DA505C7601F602A8FBCFFAE1A
-      B284CAD3F6FEB12D2585116AEB87E32AE877BC70A6FAFA1DA33DA3292B585CB1
-      DC518882580A84CD0AF62DA76369A4DF89029BDF3DFFB45DBE5AB63FB0F13349
-      B15587A257B41E5ABB023109EC050D8CC747F6A3E2D8D5CF77AFF2AF0EF978EA
-      4C05DE5705036FE566369C498A43CAA4F1E05E74217DAB2C60F6C47B7E36E33E
-      81B371E00C0D10F2B931384F83D9A40DF402168CBFB4CDB16FDB930EFF5DE522
-      E447702D8FE37151AD92E91FAE81FDB35CAC4C1D71BB51E421321908BA11FBA5
-      7596C72A36BC2FD68436BB599A79B69D3F627A0CF725EB3033B67DDCA883D77C
-      FCD887B29202992ADEA5CC6D38BD16C59DE3C66D2C580300E3505DCAA4A86888
-      7C0F7365B278D6F842C82F79FE13EB0984FCF37006A03ABEB7ED3C257E04A40F
-      FFBDE522E29F5097D5DD7E74B71FDDEDC7DFA3FD38B9657DCBBEC8FF5C59E164
-      6DED2C32757713092CD5693FCEA624CA70DBF1B0B3FD20D6555D7016F2C2B8B6
-      1F8F0EE52389CDB847B0F687F05D16829EB87F7F06F3A4E013B99647D9E67544
-      FBA1CABFB06D3F8EC4AC24DA0FFA793EBCD55CDB0F387F01B71F250A737C269B
-      1AE37C2CE6DA7E341D3F3A476233BE0CFCBDBCFD5834996702ED87BBA5608C3A
-      BE97D89B54C80F27CEE313F1AFC038A6B34830EECFDA5640FF80D85B94C305FB
-      C064D589D3B2A5920B308F154BECAE5A89A19B68F4085823084CD6638752C9C7
-      B0578EC2785C8DF7438FE9663781C99695259538616961D8138960829EAA38B8
-      9FB3352854B48E89459158552C0FAB31FD3CA6092A63763A7CCF62DFA04A65BC
-      909596D16ED682730B6708FA7B4C1754A9626649C58CE72DEEBC2B9E83BF976D
-      C89DF3D07D9AE03C2BA65492C2548EE4FCC2CC4677D57A3ECBBAED6B44675F74
-      36A18C09FF3BABD66F2EAD5D80AD32A487CCC47950B92EC7BE115899757E0B98
-      ED4C7C5E599E77D113338342841B548C9F57AAB20B6042B9BB4DE30DC03EFE53
-      E53C492C8BBDDB5AC0C655B1E0823A037587BC07199505758F6D3D853A0D753B
-      A3C6FB11AD4D30942393FF029F034CD0B32DED383FC137615BA5B32F6517F842
-      2EFEABFBA2E99F961E9B8DFB1C3759BF7BB4491DEEF704D0F30A6EA8D597C47D
-      0A74EA94C2FC1BFCBF1AD5ED4FA2AFBF3450D4AFF081DABCD2D29E34FDAB63EA
-      A5B7F036DD9E3A4F8E1C1912E664DD14C4E1FD2378AEA8A52C71E31CFAFE5F61
-      819A7DFB3BF4E7796937FFB45FBEDCED0FFAAAF73FCFA5B5BF5F8E1EB63BB826
-      E44765EF1E3F1EF99C38BF0CBFA710678FB94F1D8D96DA4FBE01BF45B84E31ED
-      B2674173C9D1A595DB139E33BD77546C8B43BF161D2158B89F8CFC674DB8EC61
-      6DE6037B2660DFF9004BD362ABF7FF49CA3F299B34E2771EE43F73C225F21A2B
-      98830F630C3AA4351B6CCA03F20BD2E86E65E64BD3873A8E45DAC96B3B9B4E99
-      DC3FB00745BBD9B5FA4C338FA079F7F816CEAB25956F169BF4DEC6E9C5BC9FC9
-      EB0C30CB1BE7E9B52EEF1E79792FCA8E1758AA7AFFD8171118E526E2CBF0BBE4
-      15787F01BD8085E52EB93CB85CEDF17A407EC9D3A82E0BAEE464F42AECEF477E
-      B668EAA8E198CD690E41DB5E652D27535365ADEDFBDC48D3D35B9678599B8F84
-      F61B986C59A9A92D4E69693219DDFE3401F33CEFB85B8D3751C580FD23604F84
-      ED5B7F5A80756951B6E70DE8C9462F584B1530CFED06750F239A3D796A59F795
-      2C47AF17DBCE7CA48A492D23DADF3685823761BF0637A1607F8093879499297B
-      0EE54ECD2FF267D82782D8FB41C45BD0AE67141313975799421DC4794F5EC389
-      EDE94B57A1E93C4ADA6998B2E6D4D4E6718A76FAABD392F91ED75C2DCD36C8FB
-      71B4656429C897E727943BD8129D7DB57DD78C962CF0B923672AFA25FE1CE2F7
-      162BC106FF8F9D6FA66CFB693EBDDDCB9AC9FB40D131E52CF97A78625D5EFB9E
-      1DE40BEA10DDDE526426A41DF213CA48591942194359D3DB93F2B4D3D74BA4A7
-      DC46B931A1AF007E42695DC2E508758E693D30F582BAAC62FFAD16F00990F7D4
-      FCA2AD53D87F81CF61A847CD74F6C574810F045F084CD0B333EDB2E75087E8EC
-      5ED9053E9AEA57617FC7BC3CA4D19CF43FFBD5B61F6D4B811AFB911DA3DB8F16
-      B302D5DD2F8DAEEDC0E51AA92E0FE2D2F884080DF6738B50E4C966AACB4B4991
-      D18E7F84FA4457F8DACE40BEB6362C65060AF189A61DFFD0443F9C7F36BF77FE
-      69BB7CB56D7F60E3EBC28F56452E4B6F853D17992471E31582B16D6B23FA2438
-      F779985F5CB58FADED4CC5360E0D4CDC78B9615D440152265B37D7A3D8E86F64
-      5E36C27B5ED32D18C7CFF1FF0C669336D0CBD34674CF799A59EFF635BE3DDC27
-      8F7D9B3A7ECEB63CD684E4B57A5A4F5C03ACB6BDEEF8BBE56303E4F16E5C1EAB
-      D8F02202D3E4E31F3D70DF3E07B7298F607C813A7E9E9CDCFC21537F962C716B
-      CF206F1B51319146213F9C1837170A7CE9C6CF71990CC1711C5589D78C8FFE56
-      E3E7C4D99057F51CE47BB630C9F9B2DE8B32620745549F7F93F1B73E69B5EE5A
-      36F3ECAE9FEB499C230A67AAD656EB37E1780A7B73DCBDAEFB0EDBF5A18773FA
-      1367B192F6C13AA0A0DBB5B72CD8CE29A49E9349B77E95CB7A7160EDDAF26E2D
-      D6AB0A04F312987890379FF81B293D0F0878F89D57A2AC5CC9FA31ED79253F07
-      970B0FD600C379BDE4FD9FE45251DC87330FD628C319C0E4FDA9E492933850AD
-      F4B2290FB63CBAF2F8E64B43B57974E5415D57FDBF4EEF4A0FE30B410B47FCC2
-      74E62FC82ACFE11DE75BA9E2B1393F0AF6AEBA5AD5B63E7D5FCA8016ECF718F7
-      8262737E5452D4FB841FA8BDAA8FCBC8E807FC6E6CC1C463737E547595C10F31
-      81439B97CD337916E23A7C7BF728C55FE77216F2CD715B9A26EF2BB195B6385D
-      CFB95D3479545FE23CD1298249CE967C0127C171A06FE026E4758CA17BCEE0D9
-      073A8D4CAEAD7973903AE23FC7E453572BBEAD9C7720E3DD8092CFFB2275F72E
-      81B8F93BFAFB77B4BBB8AD57FF6CF136010613EF6AA501BA7D495F6B3C389B1D
-      CE2CAF396BA0151E48D1DEBE44FFE4C2C95E5AE1417AA1DDC84B7E5763DEB573
-      066835F69DBBB70E444C6712D65ED167CD83F31521BDE467D4FD13A967309279
-      D26AFDD99ADA0B303AFAA3C41E829DFB12AAB1D7C8CF77AEF4ECD3A5FDB8A667
-      0EFB27C29E8C5CA43DCE98FF573FFA5F4E3FD080
-    }
-  end
-  object SynSQLSyn1: TSynSQLSyn
-    DefaultFilter = 'Arquivos SQL (*.sql)|*.sql'
-    Enabled = False
-    SQLDialect = sqlSybase
-    Left = 840
-    Top = 280
-  end
-  object Timer2: TTimer
+  object tmrCompletion: TTimer
     Enabled = False
     Interval = 600
-    OnTimer = Timer2Timer
+    OnTimer = tmrCompletionTimer
     Left = 621
     Top = 352
   end
-  object TimerExec: TTimer
+  object tmrExecution: TTimer
     Enabled = False
     Interval = 250
-    OnTimer = TimerExecTimer
+    OnTimer = tmrExecutionTimer
     Left = 621
     Top = 400
   end
-  object SynCompletion1: TSynCompletion
+  object cmpSQL: TSynCompletion
+    BackSpaceAction = cbsOnlyDelete
     ItemList.Strings = (
       'ABS'
       'ABSOLUTE'
@@ -1062,396 +889,383 @@ object frmMain: TfrmMain
     Left = 655
     Top = 280
   end
-  object PopupMenu1: TPopupMenu
-    Images = ImageList1
+  object pmnTree: TPopupMenu
     Left = 680
     Top = 352
-    object MenuItem134: TMenuItem
+    object popOpenTable: TMenuItem
       Action = actOpenTable
     end
-    object MenuItem126: TMenuItem
+    object popGenerateSelect: TMenuItem
       Action = actGenerateSelect
     end
-    object MenuItem141: TMenuItem
+    object popGenerateInsert: TMenuItem
       Action = actGenerateInsert
     end
-    object MenuItem142: TMenuItem
+    object popGenerateUpdate: TMenuItem
       Action = actGenerateUpdate
     end
-    object MenuItem143: TMenuItem
+    object popGenerateDelete: TMenuItem
       Action = actGenerateDelete
     end
-    object MenuItem127: TMenuItem
+    object popGetDDL: TMenuItem
       Action = actGetDDL
     end
-    object MenuItem136: TMenuItem
+    object popCopyDDL: TMenuItem
       Action = actCopyDDL
     end
-    object MenuItem128: TMenuItem
+    object popCopyName: TMenuItem
       Action = actCopyName
     end
-    object MenuItem129: TMenuItem
+    object sepTree1: TMenuItem
       Caption = '-'
     end
-    object MenuItem30: TMenuItem
+    object popConnect: TMenuItem
       Action = actConnect
     end
-    object MenuItem31: TMenuItem
+    object popDisconnect: TMenuItem
       Action = actDisconnect
     end
-    object MenuItem123: TMenuItem
+    object popReconnect: TMenuItem
       Action = actReconnect
     end
-    object MenuItem124: TMenuItem
+    object popRefresh: TMenuItem
       Action = actRefresh
     end
-    object Separator6: TMenuItem
+    object sepTree2: TMenuItem
       Caption = '-'
     end
-    object MenuItem32: TMenuItem
+    object popEditSQL: TMenuItem
       Action = actEditSQL
     end
-    object Separator7: TMenuItem
+    object sepTree3: TMenuItem
       Caption = '-'
     end
-    object MenuItem16: TMenuItem
+    object popNewConn: TMenuItem
       Action = actNewConn
     end
-    object MenuItem17: TMenuItem
+    object popDeleteConn: TMenuItem
       Action = actDeleteConn
     end
-    object MenuItem18: TMenuItem
+    object popEditConn: TMenuItem
       Action = actEditConn
     end
-    object MenuItem27: TMenuItem
+    object popCopyConn: TMenuItem
       Action = actCopyConn
     end
-    object MenuItem125: TMenuItem
+    object popFavorite: TMenuItem
       Action = actFavorite
     end
   end
-  object MainMenu1: TMainMenu
+  object mmnMain: TMainMenu
     Left = 765
     Top = 352
-    object MenuItem1: TMenuItem
+    object mnuFile: TMenuItem
       Caption = '&Arquivo'
-      object MenuItem4: TMenuItem
+      object mniNew: TMenuItem
         Action = actNew
       end
-      object Separator1: TMenuItem
+      object sepFile1: TMenuItem
         Caption = '-'
       end
-      object MenuItem5: TMenuItem
+      object mniOpen: TMenuItem
         Action = actOpen
       end
-      object MenuItem6: TMenuItem
+      object mniSave: TMenuItem
         Action = actSave
       end
-      object MenuItem7: TMenuItem
+      object mniSaveAs: TMenuItem
         Action = actSaveAs
       end
-      object Separator2: TMenuItem
+      object sepFile2: TMenuItem
         Caption = '-'
       end
-      object MenuItem8: TMenuItem
+      object mniClose: TMenuItem
         Action = actClose
       end
     end
-    object MenuItem2: TMenuItem
+    object mnuEdit: TMenuItem
       Caption = '&Editar'
-      object MenuItem9: TMenuItem
+      object mniUndo: TMenuItem
         Action = actUndo
       end
-      object MenuItem10: TMenuItem
+      object mniRedo: TMenuItem
         Action = actRedo
       end
-      object Separator3: TMenuItem
+      object sepEdit1: TMenuItem
         Caption = '-'
       end
-      object MenuItem11: TMenuItem
+      object mniPaste: TMenuItem
         Action = actPaste
       end
-      object MenuItem12: TMenuItem
+      object mniCopy: TMenuItem
         Action = actCopy
       end
-      object MenuItem13: TMenuItem
+      object mniCut: TMenuItem
         Action = actCut
       end
-      object MenuItem100: TMenuItem
+      object sepEdit2: TMenuItem
         Caption = '-'
       end
-      object MenuItem101: TMenuItem
+      object mniFind: TMenuItem
         Action = actFind
       end
-      object MenuItem102: TMenuItem
+      object mniReplace: TMenuItem
         Action = actReplace
       end
-      object MenuItem103: TMenuItem
+      object mniFindNext: TMenuItem
         Action = actFindNext
       end
-      object MenuItem104: TMenuItem
+      object mniFindPrevious: TMenuItem
         Action = actFindPrevious
       end
-      object MenuItem105: TMenuItem
+      object mniGoToLine: TMenuItem
         Action = actGoToLine
       end
-      object MenuItem106: TMenuItem
+      object sepEdit3: TMenuItem
         Caption = '-'
       end
-      object MenuItem107: TMenuItem
+      object mniToggleComment: TMenuItem
         Action = actToggleComment
       end
-      object MenuItem108: TMenuItem
+      object mniIndent: TMenuItem
         Action = actIndent
       end
-      object MenuItem109: TMenuItem
+      object mniUnindent: TMenuItem
         Action = actUnindent
       end
-      object MenuItem110: TMenuItem
+      object mniFormatSQL: TMenuItem
         Action = actFormatSQL
       end
-      object Separator4: TMenuItem
+      object sepEdit4: TMenuItem
         Caption = '-'
       end
-      object MenuItem14: TMenuItem
-        Caption = '&Fonte'
-        OnClick = MenuItem14Click
+      object mniFont: TMenuItem
+        Action = actFont
       end
-      object MenuItem111: TMenuItem
+      object mniPreferences: TMenuItem
         Action = actPreferences
       end
     end
-    object MenuItem23: TMenuItem
+    object mnuView: TMenuItem
+      Caption = 'E&xibir'
+      object mniShowExplorer: TMenuItem
+        Action = actShowExplorer
+      end
+      object mniShowMessages: TMenuItem
+        Action = actShowMessages
+      end
+      object mniResultsBeside: TMenuItem
+        Action = actResultsBeside
+      end
+    end
+    object mnuConnection: TMenuItem
       Caption = '&Conexão'
-      object MenuItem24: TMenuItem
+      object mniNewConn: TMenuItem
         Action = actNewConn
       end
-      object MenuItem25: TMenuItem
+      object mniEditConn: TMenuItem
         Action = actEditConn
       end
-      object MenuItem26: TMenuItem
+      object mniDeleteConn: TMenuItem
         Action = actDeleteConn
       end
-      object MenuItem28: TMenuItem
+      object mniCopyConn: TMenuItem
         Action = actCopyConn
       end
-      object MenuItem112: TMenuItem
+      object sepConnection1: TMenuItem
         Caption = '-'
       end
-      object MenuItem113: TMenuItem
+      object mniConnect: TMenuItem
         Action = actConnect
       end
-      object MenuItem114: TMenuItem
+      object mniDisconnect: TMenuItem
         Action = actDisconnect
       end
-      object MenuItem115: TMenuItem
+      object mniReconnect: TMenuItem
         Action = actReconnect
       end
-      object MenuItem116: TMenuItem
+      object mniRefresh: TMenuItem
         Action = actRefresh
       end
-      object MenuItem130: TMenuItem
+      object sepConnection2: TMenuItem
         Caption = '-'
       end
-      object MenuItem135: TMenuItem
+      object mniOpenTable: TMenuItem
         Action = actOpenTable
       end
-      object MenuItem131: TMenuItem
+      object mniGenerateSelect: TMenuItem
         Action = actGenerateSelect
       end
-      object MenuItem138: TMenuItem
+      object mniGenerateInsert: TMenuItem
         Action = actGenerateInsert
       end
-      object MenuItem139: TMenuItem
+      object mniGenerateUpdate: TMenuItem
         Action = actGenerateUpdate
       end
-      object MenuItem140: TMenuItem
+      object mniGenerateDelete: TMenuItem
         Action = actGenerateDelete
       end
-      object MenuItem132: TMenuItem
+      object mniGetDDL: TMenuItem
         Action = actGetDDL
       end
-      object MenuItem137: TMenuItem
+      object mniCopyDDL: TMenuItem
         Action = actCopyDDL
       end
-      object MenuItem133: TMenuItem
+      object mniCopyName: TMenuItem
         Action = actCopyName
       end
-      object MenuItem117: TMenuItem
+      object sepConnection3: TMenuItem
         Caption = '-'
       end
-      object MenuItem118: TMenuItem
+      object mniFavorite: TMenuItem
         Action = actFavorite
       end
-      object MenuItem119: TMenuItem
+      object mniEditSQL: TMenuItem
         Action = actEditSQL
       end
     end
-    object MenuItem19: TMenuItem
+    object mnuSQL: TMenuItem
       Caption = '&SQL'
-      object MenuItem20: TMenuItem
+      object mniExecuteSQL: TMenuItem
         Action = actExecuteSQL
       end
-      object MenuItem120: TMenuItem
+      object mniExecuteCurrent: TMenuItem
         Action = actExecuteCurrent
       end
-      object MenuItem121: TMenuItem
+      object mniScriptExecute: TMenuItem
         Action = actScriptExecute
       end
-      object MenuItem35: TMenuItem
+      object mniCancelExecution: TMenuItem
         Action = actCancelExecution
       end
-      object Separator5: TMenuItem
+      object sepSQL1: TMenuItem
         Caption = '-'
       end
-      object MenuItem21: TMenuItem
+      object mniCommit: TMenuItem
         Action = actCommit
       end
-      object MenuItem22: TMenuItem
+      object mniRollback: TMenuItem
         Action = actRollback
       end
-      object MenuItem122: TMenuItem
+      object mniAutoCommit: TMenuItem
         Action = actAutoCommit
       end
-      object Separator8: TMenuItem
+      object sepSQL2: TMenuItem
         Caption = '-'
       end
-      object MenuItem33: TMenuItem
+      object mniQueryHistory: TMenuItem
         Action = actQueryHistory
       end
-      object MenuItem144: TMenuItem
+      object mniSavedQueries: TMenuItem
         Action = actSavedQueries
       end
-      object MenuItem145: TMenuItem
+      object mniSaveQuery: TMenuItem
         Action = actSaveQuery
       end
-      object MenuItem146: TMenuItem
+      object mniSnippets: TMenuItem
         Action = actSnippets
       end
-      object MenuItem147: TMenuItem
+      object sepSQL3: TMenuItem
         Caption = '-'
       end
-      object MenuItem34: TMenuItem
+      object mniExport: TMenuItem
         Action = actExport
       end
     end
-    object MenuItem3: TMenuItem
+    object mnuHelp: TMenuItem
       Caption = 'A&juda'
-      object MenuItem15: TMenuItem
-        Caption = '&Sobre'
-        OnClick = MenuItem15Click
+      object mniAbout: TMenuItem
+        Action = actAbout
       end
     end
   end
-  object ActionList1: TActionList
-    Images = ImageList1
+  object aclMain: TActionList
     Left = 845
     Top = 352
     object actNewConn: TAction
       Caption = '&Nova conexão'
-      ImageIndex = 17
       OnExecute = actNewConnExecute
     end
     object actEditConn: TAction
       Caption = '&Editar conexão'
-      ImageIndex = 20
       OnExecute = actEditConnExecute
     end
     object actDeleteConn: TAction
       Caption = '&Deletar conexão'
-      ImageIndex = 22
       OnExecute = actDeleteConnExecute
     end
     object actCopyConn: TAction
       Caption = '&Copiar conexão'
-      ImageIndex = 18
       OnExecute = actCopyConnExecute
     end
     object actExecuteSQL: TAction
       Caption = '&Executar'
-      ImageIndex = 9
       OnExecute = actExecuteSQLExecute
     end
     object actCommit: TAction
       Caption = '&Commit'
       Enabled = False
-      ImageIndex = 7
       OnExecute = actCommitExecute
     end
     object actRollback: TAction
       Caption = '&Rollback'
       Enabled = False
-      ImageIndex = 8
       OnExecute = actRollbackExecute
     end
     object actUndo: TAction
       Caption = '&Desfazer'
-      ImageIndex = 15
       OnExecute = actUndoExecute
     end
     object actRedo: TAction
       Caption = '&Refazer'
-      ImageIndex = 14
       OnExecute = actRedoExecute
     end
     object actPaste: TAction
       Caption = '&Colar'
-      ImageIndex = 11
       OnExecute = actPasteExecute
     end
     object actCopy: TAction
       Caption = 'Co&piar'
-      ImageIndex = 12
       OnExecute = actCopyExecute
     end
     object actCut: TAction
       Caption = 'Recor&tar'
-      ImageIndex = 10
       OnExecute = actCutExecute
     end
     object actNew: TAction
       Caption = '&Novo'
-      ImageIndex = 6
       OnExecute = actNewExecute
     end
     object actOpen: TAction
       Caption = '&Abrir'
-      ImageIndex = 5
       OnExecute = actOpenExecute
     end
     object actSave: TAction
       Caption = '&Salvar'
-      ImageIndex = 4
       OnExecute = actSaveExecute
     end
     object actSaveAs: TAction
       Caption = 'Salvar &como'
-      ImageIndex = 3
       OnExecute = actSaveAsExecute
     end
     object actClose: TAction
       Caption = '&Fechar'
-      ImageIndex = 16
       OnExecute = actCloseExecute
     end
     object actConnect: TAction
       Caption = '&Conectar'
-      ImageIndex = 19
       OnExecute = actConnectExecute
     end
     object actDisconnect: TAction
       Caption = '&Desconectar'
-      ImageIndex = 21
       OnExecute = actDisconnectExecute
     end
     object actScriptExecute: TAction
       Caption = 'Exec. &script'
-      ImageIndex = 23
       OnExecute = actScriptExecuteExecute
     end
     object actEditSQL: TAction
       Caption = 'Editor &SQL'
-      ImageIndex = 24
       OnExecute = actEditSQLExecute
     end
     object actQueryHistory: TAction
@@ -1481,12 +1295,10 @@ object frmMain: TfrmMain
     end
     object actExecuteCurrent: TAction
       Caption = 'Executar &instrução atual'
-      ImageIndex = 9
       OnExecute = actExecuteCurrentExecute
     end
     object actReconnect: TAction
       Caption = '&Reconectar'
-      ImageIndex = 19
       OnExecute = actReconnectExecute
     end
     object actRefresh: TAction
@@ -1573,44 +1385,33 @@ object frmMain: TfrmMain
       Caption = 'Copiar &nome'
       OnExecute = actCopyNameExecute
     end
+    object actFont: TAction
+      Caption = '&Fonte...'
+      OnExecute = actFontExecute
+    end
+    object actAbout: TAction
+      Caption = '&Sobre o ExSQL'
+      OnExecute = actAboutExecute
+    end
+    object actShowExplorer: TAction
+      Caption = '&Explorador de conexões'
+      Checked = True
+      OnExecute = actShowExplorerExecute
+    end
+    object actShowMessages: TAction
+      Caption = '&Mensagens'
+      Checked = True
+      OnExecute = actShowMessagesExecute
+    end
+    object actResultsBeside: TAction
+      Caption = '&Resultados ao lado do editor'
+      OnExecute = actResultsBesideExecute
+    end
   end
-  object ImageList2: TImageList
-    DrawingStyle = dsTransparent
-    Height = 18
-    Width = 18
-    Left = 752
-    Top = 280
-    Bitmap = {
-      4C7A030000001200000012000000BF0200000000000078DA6360A03E58F8245B
-      78E9C34C256230482D56331E67A52E7A94F577D1E3ECFF4461A0DAC58FB25330
-      CC7994BD876833A018A407D39CACFDA49B93B51FDD1CA0F80692CD799CB51EC3
-      3DF73335AB5BBD3E56B778FE270AB7797D04E9C130E76176F5ECCBA9FF679E4B
-      210A83D42E7E9C5585E1AF47D9FB48F517480FADC2191866CB490FE7EC6518E6
-      3CCD932B2D73FE5254E0F41F1B2ECE77FC3FFB52CAFF79B732FED7F7F97CC84B
-      B1BD9F1A60362FC1C540152D1DF611B21F644676ACE5B3642FC3A0243F2BDE24
-      1743930417A383F16E46C6A4844F439FCF7B9019303D89AE069E29AE668A40B3
-      B691624E7E86FD33903B12DC0CACE29C0CF5125C8D76D7D7333025BA1AEE470A
-      E73984CCA96AF47809F54B49A2ABD19378777D85787B7B0E6473E6BC4EE25DF4
-      38AB10E8AE0E5C78D29ED899899EC6C7D2DC8D25D37C8CB9406600DD342FD1C5
-      2092D4320A14A6A0F000B9018CC9308358F07FF76E6120562212632D0FFFECDF
-      95FA7BDFAEBF40FA3F3118AA3605D39C9D7B88350381776294877FF6EDDC4FB2
-      39403D58DCB381747376619487FF0FECD29C5F96F9717E69C67F62F082F2AC8F
-      203D98FEDA55FD66F39AFFCFD7AF200A83D402F5546131671F19FEDA47AB7006
-      A687E5A49AF37BDFCE6558D2B2DCC4ACD82F5D69E1FF89C113B3A2BF80F46071
-      4F1FC9EED9BFAB9766E9905AE1BC7FD71C32C2791646381FD9C00BCC1B85BFF7
-      EFEC200683D482F4300C62101A1ACA0C2AFB139D4D944018548E93630EB0BC5E
-      052AF781E5F74C104E74315C9FE86254478639FBB189C5B8EA8991628E7D71E9
-      4386939FEE226399853B9FA94E5FF1125D1C059FFA7890E1CC675DB841A73EDD
-      07E2FFE461A05948E6B01D7AFE5F6AD93E9230EBE117FFC16E4032876FFBF5FF
-      26CD3D2461901E7473C8F7D7A839249873936C734E7EBA0137E7E4C7560AD261
-      0B4AE638F1D911289E461206E919A40000FB720F6B
-    }
-  end
-  object PopupMenu2: TPopupMenu
-    Images = ImageList1
+  object pmnExecute: TPopupMenu
     Left = 1008
     Top = 352
-    object MenuItem29: TMenuItem
+    object popScriptExecute: TMenuItem
       Action = actScriptExecute
     end
   end

@@ -11,6 +11,15 @@ interface
 uses
   Classes, SysUtils, Contnrs, DB, BufDataset, udbtypes, udbsession, usqltext;
 
+var
+  { Memória reservada às linhas de um resultado. O processo de 32 bits só endereça
+    2 GB, divididos entre todas as abas. }
+  {$IFDEF CPU64}
+  MaxResultBytes: Int64 = Int64(2) * 1024 * 1024 * 1024;
+  {$ELSE}
+  MaxResultBytes: Int64 = Int64(512) * 1024 * 1024;
+  {$ENDIF}
+
 type
   EExecutionCanceled = class(Exception);
 
@@ -20,6 +29,7 @@ type
     Line: Integer;              // linha da instrução no texto executado
     Data: TBufDataset;          // nil quando a instrução não devolve linhas
     Truncated: Boolean;         // há mais linhas do que o limite
+    MemoryLimited: Boolean;     // Truncated por MaxResultBytes, e não por aMaxRows
     RowsAffected: Int64;        // -1 quando o driver não informa
     ElapsedNs: Int64;
     ErrorMessage: String;
@@ -100,7 +110,7 @@ type
 implementation
 
 uses
-  {$IFDEF WINDOWS}Windows,{$ENDIF} DBConst, SQLDB;
+  {$IFDEF WINDOWS}Windows,{$ENDIF} Math, StrUtils, RegExpr, DBConst, SQLDB;
 
 function MonotonicNs: Int64;
 {$IFDEF WINDOWS}
@@ -137,13 +147,26 @@ end;
 type
   { A SQLDB só sabe se um comando devolve linhas ao prepará-lo ou executá-lo. }
   TExecQuery = class(TSQLQuery)
+  private
+    FCursorOpen: Boolean;
+    FBlockRows: Integer;
+    procedure OpenBlock;
   public
     { Devolve True se há linhas a ler. }
     function Run(aType: TDBType): Boolean;
     { Chamar antes de encerrar a transação: no Oracle, o comando deixa de ser
       válido com ela e não pode mais ser liberado. }
     procedure Release;
+    { Lê por um cursor no servidor, em blocos. A biblioteca do PostgreSQL carrega
+      na memória tudo o que a consulta devolver, mesmo o que não será lido. }
+    procedure RunCursor(aAllRows: Boolean);
+    procedure NextRow;
   end;
+
+const
+  CURSOR_NAME = 'exsql_linhas';
+  CURSOR_PREFIX = 'DECLARE ' + CURSOR_NAME + ' BINARY NO SCROLL CURSOR FOR'#10;
+  BLOCK_ROWS = 2000;
 
 function TExecQuery.Run(aType: TDBType): Boolean;
 var
@@ -180,6 +203,73 @@ procedure TExecQuery.Release;
 begin
   Close;
   UnPrepare;
+  if FCursorOpen then
+  begin
+    FCursorOpen := False;
+    SQLConnection.ExecuteDirect('CLOSE ' + CURSOR_NAME);
+  end;
+end;
+
+{ Desconta da mensagem do PostgreSQL a linha acrescentada antes da consulta. }
+function WithoutCursor(const aMessage: String): String;
+var
+  Reg: TRegExpr;
+
+  procedure Discount(const aExpression: String; aAmount: Integer);
+  var
+    Value: String;
+  begin
+    Reg.Expression := aExpression;
+    if not Reg.Exec(Result) then Exit;
+    Value := IntToStr(Max(StrToIntDef(Reg.Match[2], 0) - aAmount, 1));
+    { Mantém a largura: a linha seguinte aponta a coluna do erro. }
+    if aAmount = 1 then Value := AddChar('0', Value, Reg.MatchLen[2]);
+    Result := Copy(Result, 1, Reg.MatchPos[2] - 1) + Value + Copy(Result, Reg.MatchPos[2] + Reg.MatchLen[2], MaxInt);
+  end;
+
+begin
+  Result := aMessage;
+  Reg := TRegExpr.Create;
+  try
+    Reg.ModifierM := True;
+    Discount('^(LINE |LINHA )(\d+):', 1);
+    Discount('^(Character: )(\d+)', Length(CURSOR_PREFIX));
+  finally
+    Reg.Free;
+  end;
+end;
+
+procedure TExecQuery.RunCursor(aAllRows: Boolean);
+begin
+  if aAllRows then
+    { O padrão favorece planos que entregam logo as primeiras linhas. }
+    SQLConnection.ExecuteDirect('SET LOCAL cursor_tuple_fraction = 1');
+  try
+    SQLConnection.ExecuteDirect(CURSOR_PREFIX + SQL.Text);
+  except
+    on E: EDatabaseError do
+    begin
+      E.Message := WithoutCursor(E.Message);
+      raise;
+    end;
+  end;
+  FCursorOpen := True;
+  SQL.Text := Format('FETCH FORWARD %d FROM %s', [BLOCK_ROWS, CURSOR_NAME]);
+  OpenBlock;
+end;
+
+procedure TExecQuery.OpenBlock;
+begin
+  Close;
+  Open;
+  FBlockRows := 0;
+end;
+
+procedure TExecQuery.NextRow;
+begin
+  Next;
+  Inc(FBlockRows);
+  if EOF and FCursorOpen and (FBlockRows = BLOCK_ROWS) then OpenBlock;
 end;
 
 function MemoryFieldType(aType: TFieldType): TFieldType;
@@ -272,14 +362,21 @@ begin
     CheckCanceled(aCanceled);
     aSink.WriteRow(aData.Fields);
     Inc(Result);
-    aData.Next;
+    if aData is TExecQuery then
+      TExecQuery(aData).NextRow
+    else
+      aData.Next;
   end;
   CheckCanceled(aCanceled);
   aSink.EndRows;
 end;
 
-function LoadRows(aQuery: TSQLQuery; aType: TDBType; aMaxRows: Integer; aCanceled: TCancelCheck; out aTruncated: Boolean): TBufDataset;
+function LoadRows(aQuery: TExecQuery; aType: TDBType; aMaxRows: Integer; aCanceled: TCancelCheck;
+  out aTruncated, aMemoryLimited: Boolean): TBufDataset;
+const
+  MERGE_ROWS = 500;
 var
+  Used: Int64;
   i, Count: Integer;
   Source: TField;
   Def: TFieldDef;
@@ -288,6 +385,7 @@ var
   Size: Integer;
 begin
   aTruncated := False;
+  aMemoryLimited := False;
   Columns := ReadColumns(aQuery, aType);
   Result := TBufDataset.Create(nil);
   try
@@ -309,22 +407,31 @@ begin
     Result.CreateDataset;
 
     Count := 0;
+    Used := 0;
     while not aQuery.EOF do
     begin
       CheckCanceled(aCanceled);
-      if (aMaxRows > 0) and (Count >= aMaxRows) then
+      aMemoryLimited := Used > MaxResultBytes;
+      if aMemoryLimited or ((aMaxRows > 0) and (Count >= aMaxRows)) then
       begin
         aTruncated := True;
         Break;
       end;
       Result.Append;
       for i := 0 to aQuery.FieldCount - 1 do
+      begin
         CopyField(aQuery.Fields[i], Result.Fields[i]);
+        if Result.Fields[i].IsBlob then
+          Inc(Used, TBlobField(Result.Fields[i]).BlobSize);
+      end;
       Result.Post;
+      Inc(Used, Result.RecordSize);
       Inc(Count);
-      aQuery.Next;
+      { Não há o que desfazer. O registro de alterações cresce de uma em uma linha,
+        e o custo de mantê-lo seria proporcional ao quadrado do total. }
+      if Count mod MERGE_ROWS = 0 then Result.MergeChangeLog;
+      aQuery.NextRow;
     end;
-    { Não há o que desfazer: libera o registro de alterações. }
     Result.MergeChangeLog;
     Result.First;
   except
@@ -362,6 +469,39 @@ begin
   end;
 end;
 
+{ Sem limite no servidor, a biblioteca do MySQL carregaria na memória tudo o que a
+  consulta devolver. Um LIMIT na própria consulta continua valendo. Devolve o valor
+  a restaurar; '' se nada mudou, inclusive quando o servidor não aceita: a consulta
+  funciona sem o limite. }
+function LimitRows(aSession: TDBSession; aMaxRows: Integer): String;
+var
+  Query: TSQLQuery;
+  Current: QWord;
+begin
+  Result := '';
+  Query := TSQLQuery.Create(nil);
+  try
+    try
+      Query.DataBase := aSession.Connection;
+      Query.Transaction := aSession.Transaction;
+      Query.SQL.Text := 'SELECT CONCAT(@@sql_select_limit)';
+      Query.Open;
+      if not TryStrToQWord(Query.Fields[0].AsString, Current) or (Current <= QWord(aMaxRows)) then Exit;
+      aSession.Connection.ExecuteDirect('SET sql_select_limit = ' + IntToStr(Int64(aMaxRows) + 1));
+      Result := UIntToStr(Current);
+    except
+      on E: ESQLDatabaseError do ;
+    end;
+  finally
+    Query.Free;
+  end;
+end;
+
+procedure RestoreLimit(aSession: TDBSession; const aLimit: String);
+begin
+  aSession.Connection.ExecuteDirect('SET sql_select_limit = ' + aLimit);
+end;
+
 function IsLoneEnd(const aSQL: String; aType: TDBType): Boolean;
 begin
   Result := (aType in [dbPostgres, dbSQLite3]) and SameText(Trim(aSQL), 'END');
@@ -372,12 +512,14 @@ function RunStatement(aSession: TDBSession; const aSQL: String; aMaxRows: Intege
 var
   Query: TExecQuery;
   Trans: TTabTransaction;
-  HadPendingWork, MayWrite, Implicit: Boolean;
+  HadPendingWork, MayWrite, Implicit, UseCursor: Boolean;
+  OldLimit: String;
   StartNs: Int64;
 begin
   Trans := aSession.Transaction;
   Result := TExecResult.Create;
   Query := nil;
+  OldLimit := '';
   StartNs := MonotonicNs;
   try
     try
@@ -414,10 +556,11 @@ begin
       Query.ParamCheck := False;
       Query.ParseSQL := False;
       Query.UniDirectional := True;
-      { Sem isto, toda quebra de linha viraria a do Windows, até dentro de textos
-        entre aspas. }
+      { Atribuir a Text trocaria toda quebra de linha pela do sistema, até dentro
+        de textos entre aspas. }
       Query.SQL.LineBreak := #10;
-      Query.SQL.Text := AdaptSQL(aSQL, aSession.DBType);
+      Query.SQL.Clear;
+      Query.SQL.Add(AdaptSQL(aSQL, aSession.DBType));
       try
         if ForbidsTransaction(aSQL, aSession.DBType) then
         begin
@@ -426,16 +569,24 @@ begin
         end;
 
         Trans.BeginWork(MayWrite);
-        if not Query.Run(aSession.DBType) then
+        { Só quando nada é gravado: limitar uma consulta que chama uma função
+          desconhecida mudaria quantas vezes a função é executada. }
+        UseCursor := not MayWrite and (aSession.DBType = dbPostgres);
+        if not MayWrite and (aSession.DBType in [dbMySQL, dbMariaDB]) and (aMaxRows > 0) and not Assigned(aSink) then
+          OldLimit := LimitRows(aSession, aMaxRows);
+        if UseCursor then
+          Query.RunCursor(Assigned(aSink) or (aMaxRows = 0));
+        if not UseCursor and not Query.Run(aSession.DBType) then
           Result.RowsAffected := Query.RowsAffected
         else if Assigned(aSink) then
           Result.RowsAffected := SendRows(Query, ReadColumns(Query, aSession.DBType), aSink, aCanceled)
         else
         begin
-          Result.Data := LoadRows(Query, aSession.DBType, aMaxRows, aCanceled, Result.Truncated);
+          Result.Data := LoadRows(Query, aSession.DBType, aMaxRows, aCanceled, Result.Truncated, Result.MemoryLimited);
           Result.RowsAffected := Result.Data.RecordCount;
         end;
         Query.Release;
+        if OldLimit <> '' then RestoreLimit(aSession, OldLimit);
 
         if Implicit then
         begin
@@ -448,6 +599,11 @@ begin
       except
         try
           Query.Release;
+        except
+          { Em uma transação com erro, o cursor já não existe. }
+        end;
+        try
+          if OldLimit <> '' then RestoreLimit(aSession, OldLimit);
           if Implicit then
             { Mesmo falhando, estes comandos confirmam o que havia antes. }
             Trans.Commit

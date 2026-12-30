@@ -90,6 +90,14 @@
       <OtherUnitFiles Value="..;..\src\core;..\src\infrastructure;..\src\services;..\src\ui"/>
       <UnitOutputDirectory Value="..\lib\tests-$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
+    <CodeGeneration>
+      <Checks>
+        <IOChecks Value="True"/>
+        <RangeChecks Value="True"/>
+        <OverflowChecks Value="True"/>
+        <StackChecks Value="True"/>
+      </Checks>
+    </CodeGeneration>
     <Linking>
       <Debugging>
         <UseHeaptrc Value="True"/>

@@ -273,7 +273,7 @@ var
   Found: THistoryEntries;
   Items: TObjectList;
 begin
-  UndoVersion3;
+  BackToVersion2;
   MainConn.ExecuteDirect('INSERT INTO connection (codconn, name, codtype) VALUES (5, ''Antiga'', 7)');
   MainConn.ExecuteDirect('INSERT INTO HISTORY (CONNNAME, SQLTEXT, EXECDATE) VALUES (''Antiga'', ''select 1'', ''31-12-2025 10:11:12'')');
   MainConn.ExecuteDirect('INSERT INTO HISTORY (CONNNAME, SQLTEXT, EXECDATE) VALUES (''Excluída'', ' +

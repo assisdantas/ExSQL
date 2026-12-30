@@ -13,15 +13,17 @@ type
   { TfrmCreateConn }
 
   TfrmCreateConn = class(TForm)
-    Button1: TButton;
-    Button2: TButton;
-    btnTest: TButton;
+    btnSave: TBitBtn;
+    btnCancel: TBitBtn;
+    btnTest: TBitBtn;
     cbbType: TComboBox;
     cbbGroup: TComboBox;
+    cbbTLS: TComboBox;
     chkFavorite: TCheckBox;
     grpbDatabase: TGroupBox;
     grpbRegister: TGroupBox;
     grpbCredentials: TGroupBox;
+    grpbSecurity: TGroupBox;
     edtName: TLabeledEdit;
     edtHost: TLabeledEdit;
     edtPort: TLabeledEdit;
@@ -30,16 +32,20 @@ type
     edtUser: TLabeledEdit;
     edtPassword: TLabeledEdit;
     edtLibrary: TLabeledEdit;
+    edtCAFile: TLabeledEdit;
     lblGroup: TLabel;
-    OpenDialog1: TOpenDialog;
+    dlgOpen: TOpenDialog;
     btnOpenLibrary: TSpeedButton;
     btnOpenDatabase: TSpeedButton;
-    procedure Button1Click(Sender: TObject);
-    procedure Button2Click(Sender: TObject);
+    btnOpenCAFile: TSpeedButton;
+    procedure btnSaveClick(Sender: TObject);
+    procedure btnCancelClick(Sender: TObject);
     procedure btnTestClick(Sender: TObject);
     procedure btnOpenLibraryClick(Sender: TObject);
     procedure btnOpenDatabaseClick(Sender: TObject);
+    procedure btnOpenCAFileClick(Sender: TObject);
     procedure cbbTypeChange(Sender: TObject);
+    procedure cbbTLSChange(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormHide(Sender: TObject);
     procedure FormShow(Sender: TObject);
@@ -51,6 +57,8 @@ type
     procedure OpenFile(EditBox: TLabeledEdit);
     procedure FillFields(aInfo: TConnectionInfo);
     function SelectedType: TDBType;
+    procedure FillTLSModes(aType: TDBType; aMode: TTLSMode);
+    function SelectedTLS: TTLSMode;
     function CheckRequired: Boolean;
     function BuildInfo: TConnectionInfo;
     procedure TestFinished(Sender: TObject);
@@ -67,7 +75,7 @@ implementation
 {$R *.lfm}
 
 uses
-  uconnstore, ucredentials, udbsession;
+  uconnstore, ucredentials, udbsession, uicons, umessages;
 
 { TfrmCreateConn }
 
@@ -84,6 +92,15 @@ end;
 
 procedure TfrmCreateConn.FormCreate(Sender: TObject);
 begin
+  SetButtonIcon(btnSave, 'save');
+  SetButtonIcon(btnCancel, 'cancel-dialog');
+  SetButtonIcon(btnTest, 'test');
+  SetButtonIcon(btnOpenLibrary, 'open');
+  SetButtonIcon(btnOpenDatabase, 'open');
+  SetButtonIcon(btnOpenCAFile, 'open');
+  cbbTLS.ShowHint := True;
+  edtCAFile.ShowHint := True;
+  edtCAFile.Hint := 'Arquivo PEM da autoridade que assinou o certificado do servidor.';
   edtLibrary.ShowHint := True;
   edtDatabase.ShowHint := True;
 end;
@@ -135,6 +152,8 @@ begin
     cbbGroup.Text := aInfo.aGroup;
     chkFavorite.Checked := aInfo.aFavorite;
     edtUser.Text := aInfo.aUser;
+    edtCAFile.Text := aInfo.aCAFile;
+    FillTLSModes(aInfo.DBType, aInfo.aTLS);
     edtPassword.Text := '';
     { Sem informar, a senha gravada é mantida. }
     if aInfo.aPassword <> '' then
@@ -153,6 +172,42 @@ begin
     Result := TDBType(PtrInt(cbbType.Items.Objects[cbbType.ItemIndex]));
 end;
 
+procedure TfrmCreateConn.FillTLSModes(aType: TDBType; aMode: TTLSMode);
+const
+  TLS_NAMES: array[TTLSMode] of String = ('Automática (padrão do driver)', 'Sem criptografia',
+    'Exigir criptografia', 'Exigir e verificar o servidor');
+var
+  Mode: TTLSMode;
+begin
+  cbbTLS.Items.Clear;
+  for Mode in TLSModesOf(aType) do
+    cbbTLS.Items.AddObject(TLS_NAMES[Mode], TObject(PtrInt(Ord(Mode))));
+  cbbTLS.ItemIndex := cbbTLS.Items.IndexOfObject(TObject(PtrInt(Ord(aMode))));
+  if cbbTLS.ItemIndex < 0 then cbbTLS.ItemIndex := 0;
+  cbbTLS.Enabled := cbbTLS.Items.Count > 0;
+  case aType of
+    dbMSSQL: cbbTLS.Hint := 'A biblioteca do SQL Server não oferece esta opção. Para cifrar, use uma conexão ODBC com "Encrypt=yes".';
+    dbOracle: cbbTLS.Hint := 'O Oracle é configurado no sqlnet.ora do cliente ou no descritor informado em Banco.';
+    dbODBC: cbbTLS.Hint := 'O ODBC é configurado no DSN ou nos parâmetros informados em Banco.';
+    dbSQLite3: cbbTLS.Hint := 'O SQLite é um arquivo local.';
+    else cbbTLS.Hint := '"Exigir criptografia" não confere a identidade do servidor.';
+  end;
+  cbbTLSChange(cbbTLS);
+end;
+
+function TfrmCreateConn.SelectedTLS: TTLSMode;
+begin
+  Result := tlsDefault;
+  if cbbTLS.ItemIndex >= 0 then
+    Result := TTLSMode(PtrInt(cbbTLS.Items.Objects[cbbTLS.ItemIndex]));
+end;
+
+procedure TfrmCreateConn.cbbTLSChange(Sender: TObject);
+begin
+  edtCAFile.Enabled := SelectedTLS = tlsVerify;
+  btnOpenCAFile.Enabled := edtCAFile.Enabled;
+end;
+
 procedure TfrmCreateConn.cbbTypeChange(Sender: TObject);
 var
   Kind: TDBType;
@@ -167,6 +222,7 @@ begin
   edtCharset.Enabled := not (Kind in [dbOracle, dbODBC]);
   edtUser.Enabled := Kind <> dbSQLite3;
   edtPassword.Enabled := Kind <> dbSQLite3;
+  FillTLSModes(Kind, SelectedTLS);
 
   case Kind of
     dbSQLite3: edtLibrary.Hint := 'O SQLite usa a biblioteca que acompanha o ExSQL.';
@@ -186,6 +242,11 @@ begin
   OpenFile(edtLibrary);
 end;
 
+procedure TfrmCreateConn.btnOpenCAFileClick(Sender: TObject);
+begin
+  OpenFile(edtCAFile);
+end;
+
 procedure TfrmCreateConn.btnOpenDatabaseClick(Sender: TObject);
 begin
   OpenFile(edtDatabase);
@@ -193,8 +254,8 @@ end;
 
 procedure TfrmCreateConn.OpenFile(EditBox: TLabeledEdit);
 begin
-  if OpenDialog1.Execute then
-    EditBox.Text := OpenDialog1.FileName;
+  if dlgOpen.Execute then
+    EditBox.Text := dlgOpen.FileName;
 end;
 
 function TfrmCreateConn.CheckRequired: Boolean;
@@ -203,18 +264,18 @@ function TfrmCreateConn.CheckRequired: Boolean;
   begin
     Result := Trim(aEdit.Text) <> '';
     if Result then Exit;
-    MessageDlg('ExSQL', 'Informe o campo "' + aEdit.EditLabel.Caption + '".', mtWarning, [mbOk], 0, mbOk);
-    if aEdit.CanFocus then aEdit.SetFocus;
+    ShowWarning('Informe o campo "' + aEdit.EditLabel.Caption + '".');
+    if Visible and aEdit.CanFocus then aEdit.SetFocus;
   end;
 
 begin
   Result := SelectedType <> dbUnknown;
   if not Result then
   begin
-    MessageDlg('ExSQL', 'Informe o tipo de banco de dados.', mtWarning, [mbOk], 0, mbOk);
+    ShowWarning('Informe o tipo de banco de dados.');
     Exit;
   end;
-  Result := Filled(edtName) and Filled(edtDatabase);
+  Result := Filled(edtName) and Filled(edtDatabase) and ((SelectedTLS <> tlsVerify) or Filled(edtCAFile));
 end;
 
 function TfrmCreateConn.BuildInfo: TConnectionInfo;
@@ -234,6 +295,9 @@ begin
     Result.aUser := edtUser.Text;
     Result.aGroup := Trim(cbbGroup.Text);
     Result.aFavorite := chkFavorite.Checked;
+    Result.aTLS := SelectedTLS;
+    if Result.aTLS = tlsVerify then
+      Result.aCAFile := Trim(edtCAFile.Text);
     if edtPassword.Text <> '' then
       Result.aPassword := ProtectSecret(edtPassword.Text);
   except
@@ -265,6 +329,7 @@ end;
 procedure TfrmCreateConn.TestFinished(Sender: TObject);
 var
   Test: TConnectionTestThread;
+  Content: String;
 begin
   { A tela foi fechada antes da resposta. }
   if Sender <> FTest then Exit;
@@ -273,15 +338,22 @@ begin
   btnTest.Enabled := True;
   btnTest.Caption := '&Testar conexão';
   if Test.ErrorMessage <> '' then
-    MessageDlg('ExSQL', 'Não foi possível conectar.' + LineEnding + LineEnding + Test.ErrorMessage,
-      mtError, [mbOk], 0, mbOk)
-  else if Test.ServerVersion <> '' then
-    MessageDlg('ExSQL', 'Conexão realizada. Versão do servidor: ' + Test.ServerVersion, mtInformation, [mbOk], 0, mbOk)
+    ShowError('Não foi possível conectar.' + LineEnding + LineEnding + Test.ErrorMessage)
   else
-    MessageDlg('ExSQL', 'Conexão realizada.', mtInformation, [mbOk], 0, mbOk);
+  begin
+    Content := 'Conexão realizada.';
+    if Test.ServerVersion <> '' then
+      Content := Content + LineEnding + LineEnding + 'Versão do servidor: ' + Test.ServerVersion;
+    if TLSModesOf(SelectedType) <> [] then
+      if Test.Encryption <> '' then
+        Content := Content + LineEnding + 'Criptografia: ' + Test.Encryption
+      else
+        Content := Content + LineEnding + 'Criptografia: não ativa ou não informada pelo servidor';
+    ShowInfo(Content);
+  end;
 end;
 
-procedure TfrmCreateConn.Button1Click(Sender: TObject);
+procedure TfrmCreateConn.btnSaveClick(Sender: TObject);
 var
   Info: TConnectionInfo;
 begin
@@ -299,11 +371,11 @@ begin
     ModalResult := mrOK;
   except
     on E: Exception do
-      MessageDlg('ExSQL', 'Ocorreu um erro ao salvar a conexão "' + E.Message + '".', mtError, [mbOk], 0, mbOk);
+      ShowError('Ocorreu um erro ao salvar a conexão "' + E.Message + '".');
   end;
 end;
 
-procedure TfrmCreateConn.Button2Click(Sender: TObject);
+procedure TfrmCreateConn.btnCancelClick(Sender: TObject);
 begin
   ModalResult := mrCancel;
 end;

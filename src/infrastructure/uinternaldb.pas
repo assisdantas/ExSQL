@@ -14,7 +14,7 @@ type
   EInternalDatabase = class(Exception);
 
 const
-  SCHEMA_VERSION = 3;
+  SCHEMA_VERSION = 4;
 
 var
   MainConn: TSQLite3Connection;
@@ -222,6 +222,12 @@ begin
   AddSnippets(aConn, aTrans);
 end;
 
+procedure MigrateToVersion4(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
+begin
+  aConn.ExecuteDirect('ALTER TABLE connection ADD COLUMN tlsmode INTEGER NOT NULL DEFAULT 0', aTrans);
+  aConn.ExecuteDirect('ALTER TABLE connection ADD COLUMN cafile TEXT', aTrans);
+end;
+
 procedure UpgradeSchema(aConn: TSQLite3Connection; aTrans: TSQLTransaction);
 var
   Version: Integer;
@@ -238,6 +244,8 @@ begin
       MigrateToVersion2(aConn, aTrans);
     if Version < 3 then
       MigrateToVersion3(aConn, aTrans);
+    if Version < 4 then
+      MigrateToVersion4(aConn, aTrans);
     if Version < SCHEMA_VERSION then
       aConn.ExecuteDirect('PRAGMA user_version = ' + IntToStr(SCHEMA_VERSION), aTrans);
     if aTrans.Active then aTrans.Commit;

@@ -28,7 +28,7 @@ type
   end;
 
 { Volta o banco interno aberto à estrutura da versão 2. }
-procedure UndoVersion3;
+procedure BackToVersion2;
 
 implementation
 
@@ -253,7 +253,7 @@ begin
   end;
 end;
 
-procedure UndoVersion3;
+procedure BackToVersion2;
 const
   ADDED: array[0..6] of String = ('CODCONN', 'SESSION', 'STATUS', 'DURATIONMS', 'ROWCOUNT', 'ERRORTEXT', 'CHANGED');
 var
@@ -263,6 +263,8 @@ begin
   for i := Low(ADDED) to High(ADDED) do
     MainConn.ExecuteDirect('ALTER TABLE HISTORY DROP COLUMN ' + ADDED[i]);
   MainConn.ExecuteDirect('DROP TABLE SAVEDSQL');
+  MainConn.ExecuteDirect('ALTER TABLE connection DROP COLUMN tlsmode');
+  MainConn.ExecuteDirect('ALTER TABLE connection DROP COLUMN cafile');
 end;
 
 procedure TInternalDBTest.AtualizaBancoDaVersao1;
@@ -272,7 +274,7 @@ begin
   PrepareInternalDatabase(FTarget, FLegacy);
   OpenInternalDatabase(FTarget);
   { Volta à estrutura anterior, sem grupo e favorita. }
-  UndoVersion3;
+  BackToVersion2;
   MainConn.ExecuteDirect('ALTER TABLE connection DROP COLUMN groupname');
   MainConn.ExecuteDirect('ALTER TABLE connection DROP COLUMN favorite');
   MainConn.ExecuteDirect('INSERT INTO connection (name, codtype) VALUES (''Antiga'', 6)');
@@ -288,6 +290,7 @@ begin
     AssertEquals('Antiga', TConnectionInfo(Infos[0]).aName);
     AssertEquals('', TConnectionInfo(Infos[0]).aGroup);
     AssertFalse(TConnectionInfo(Infos[0]).aFavorite);
+    AssertTrue('mantém o comportamento anterior', TConnectionInfo(Infos[0]).aTLS = tlsDefault);
   finally
     FreeInfos(Infos);
   end;

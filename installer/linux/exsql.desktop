@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ExSQL
+GenericName=SQL client
+GenericName[pt_BR]=Cliente SQL
+Comment=Query and browse SQL databases
+Comment[pt_BR]=Consulte e explore bancos de dados SQL
+Exec=exsql
+Icon=exsql
+Terminal=false
+Categories=Development;Database;

@@ -5,7 +5,7 @@ unit usavedsqlform;
 interface
 
 uses
-  Classes, SysUtils, Contnrs, Forms, Controls, StdCtrls, usavedsql;
+  Classes, SysUtils, Contnrs, Forms, Controls, Graphics, StdCtrls, Buttons, usavedsql;
 
 type
   TSavedAction = (saNone, saInsert, saRun);
@@ -22,7 +22,8 @@ type
     FList: TListBox;
     FScope: TComboBox;
     FText: TMemo;
-    FInsert, FRun, FDelete: TButton;
+    FInsert, FRun, FDelete: TBitBtn;
+    procedure ListDrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure ListClick(Sender: TObject);
     procedure ListDblClick(Sender: TObject);
     procedure SearchChange(Sender: TObject);
@@ -50,7 +51,7 @@ type
     property NameEdit: TEdit read FName;
     property AbbreviationEdit: TEdit read FAbbreviation;
     property TextMemo: TMemo read FText;
-    property InsertButton: TButton read FInsert;
+    property InsertButton: TBitBtn read FInsert;
   end;
 
 { Pede um nome e grava. aConnCode = 0 vale para todas as conexões. }
@@ -59,7 +60,7 @@ function SaveFavorite(const aSQL: String; aConnCode: Integer): Boolean;
 implementation
 
 uses
-  LCLType, Dialogs, LazUTF8, udbtypes, usqlsecrets;
+  LCLType, Dialogs, LazUTF8, udbtypes, usqlsecrets, uicons, umessages;
 
 { Diferente do histórico, aqui o texto é gravado como está. }
 function AcceptSecrets(const aSQL: String): Boolean;
@@ -67,8 +68,8 @@ var
   Found: Boolean;
 begin
   MaskSecrets(aSQL, dbUnknown, Found);
-  Result := not Found or (MessageDlg('ExSQL', 'O texto parece conter uma senha, que ficará gravada sem proteção. ' +
-    'Salvar assim mesmo?', mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes);
+  Result := not Found or Confirm('O texto parece conter uma senha, que ficará gravada sem proteção. ' +
+    'Salvar assim mesmo?', 'Salvar');
 end;
 
 function SaveFavorite(const aSQL: String; aConnCode: Integer): Boolean;
@@ -79,11 +80,11 @@ begin
   Result := False;
   if Trim(aSQL) = '' then
   begin
-    MessageDlg('ExSQL', 'Não há texto para salvar.', mtInformation, [mbOk], 0, mbOk);
+    ShowInfo('Não há texto para salvar.');
     Exit;
   end;
   Name := '';
-  if not InputQuery('Consultas favoritas', 'Nome da consulta:', Name) or not AcceptSecrets(aSQL) then Exit;
+  if not AskText('Nome da consulta:', Name) or not AcceptSecrets(aSQL) then Exit;
   Item := TSavedSQL.Create;
   try
     Item.Kind := skFavorite;
@@ -94,7 +95,7 @@ begin
       SaveSavedSQL(Item);
       Result := True;
     except
-      on E: Exception do MessageDlg('ExSQL', E.Message, mtWarning, [mbOk], 0, mbOk);
+      on E: Exception do ShowWarning(E.Message);
     end;
   finally
     Item.Free;
@@ -117,10 +118,11 @@ const
     Result := aControl;
   end;
 
-  function AddButton(const aText: String; aLeft, aWidth: Integer; aAnchors: TAnchors; aClick: TNotifyEvent): TButton;
+  function AddButton(const aText, aIcon: String; aLeft, aWidth: Integer; aAnchors: TAnchors; aClick: TNotifyEvent): TBitBtn;
   begin
-    Result := TButton.Create(Self);
+    Result := TBitBtn.Create(Self);
     Result.Caption := aText;
+    SetButtonIcon(Result, aIcon);
     Result.OnClick := aClick;
     Place(Result, aLeft, 482, aWidth, 27, aAnchors);
   end;
@@ -153,6 +155,9 @@ begin
   FSearch.OnChange := @SearchChange;
   FList := TListBox.Create(Self);
   Place(FList, 8, 38, 230, 436, [akLeft, akTop, akBottom]);
+  FList.Style := lbOwnerDrawFixed;
+  FList.ItemHeight := Scale96ToForm(22);
+  FList.OnDrawItem := @ListDrawItem;
   FList.OnClick := @ListClick;
   FList.OnDblClick := @ListDblClick;
 
@@ -182,14 +187,14 @@ begin
   else
     Place(FText, 250, 68, 502, 406, [akLeft, akTop, akRight, akBottom]);
 
-  AddButton('&Novo', 8, 70, [akLeft, akBottom], @NewClick);
-  FDelete := AddButton('E&xcluir', 84, 70, [akLeft, akBottom], @DeleteClick);
-  AddButton('&Salvar', 250, 75, [akLeft, akBottom], @SaveClick);
-  FInsert := AddButton('&Inserir no editor', 331, 120, [akLeft, akBottom], @InsertClick);
+  AddButton('&Novo', 'new', 8, 80, [akLeft, akBottom], @NewClick);
+  FDelete := AddButton('E&xcluir', 'trash', 94, 88, [akLeft, akBottom], @DeleteClick);
+  AddButton('&Salvar', 'save', 250, 84, [akLeft, akBottom], @SaveClick);
+  FInsert := AddButton('&Inserir no editor', 'insert-text', 340, 136, [akLeft, akBottom], @InsertClick);
   FInsert.Enabled := aCanInsert;
-  FRun := AddButton('&Executar', 457, 85, [akLeft, akBottom], @RunClick);
+  FRun := AddButton('&Executar', 'execute', 482, 94, [akLeft, akBottom], @RunClick);
   FRun.Visible := aKind = skFavorite;
-  with AddButton('Fechar', 672, 80, [akRight, akBottom], nil) do
+  with AddButton('Fechar', 'close', 664, 88, [akRight, akBottom], nil) do
   begin
     Cancel := True;
     ModalResult := mrCancel;
@@ -291,7 +296,7 @@ begin
     except
       on E: Exception do
       begin
-        MessageDlg('ExSQL', E.Message, mtWarning, [mbOk], 0, mbOk);
+        ShowWarning(E.Message);
         Exit;
       end;
     end;
@@ -308,12 +313,36 @@ function TfrmSavedSQL.LeaveItem: Boolean;
 begin
   Result := True;
   if not Changed then Exit;
-  case MessageDlg('ExSQL', 'Deseja salvar as alterações em "' + Trim(FName.Text) + '"?', mtConfirmation,
-    [mbYes, mbNo, mbCancel], 0, mbYes) of
+  case AskToSave('Deseja salvar as alterações em "' + Trim(FName.Text) + '"?') of
     mrYes: Result := Save;
     mrNo: ;
     else Result := False;
   end;
+end;
+
+procedure TfrmSavedSQL.ListDrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
+const
+  ICON_NAMES: array[Boolean] of String = ('favorite', 'snippets');
+var
+  Style: TTextStyle;
+begin
+  if Index < 0 then Exit;
+  FList.Canvas.Brush.Color := clWindow;
+  FList.Canvas.Font.Color := clWindowText;
+  if odSelected in State then
+  begin
+    FList.Canvas.Brush.Color := clHighlight;
+    FList.Canvas.Font.Color := clHighlightText;
+  end;
+  FList.Canvas.FillRect(ARect);
+  Icons.DrawForControl(FList.Canvas, ARect.Left + 4, (ARect.Top + ARect.Bottom - Scale96ToForm(16)) div 2,
+    IconIndex(ICON_NAMES[FKind = skSnippet]), 16, FList);
+  Style := FList.Canvas.TextStyle;
+  Style.Layout := tlCenter;
+  Style.SingleLine := True;
+  Style.EndEllipsis := True;
+  ARect.Left := ARect.Left + Scale96ToForm(26);
+  FList.Canvas.TextRect(ARect, ARect.Left, ARect.Top, FList.Items[Index], Style);
 end;
 
 procedure TfrmSavedSQL.ListClick(Sender: TObject);
@@ -370,7 +399,7 @@ end;
 procedure TfrmSavedSQL.DeleteClick(Sender: TObject);
 begin
   if FItem.Code = 0 then Exit;
-  if MessageDlg('ExSQL', 'Excluir "' + FItem.Name + '"?', mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then Exit;
+  if not Confirm('Excluir "' + FItem.Name + '"?', 'Excluir') then Exit;
   DeleteSavedSQL(FItem.Code);
   FreeAndNil(FItems);
   FItems := LoadSavedSQL(FKind);

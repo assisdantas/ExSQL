@@ -39,6 +39,7 @@ type
     procedure ScriptParaNoErroEInformaALinha;
     procedure ExibeResultadoSemSelect;
     procedure RespeitaLimiteDeLinhas;
+    procedure LimitaMemoriaDoResultado;
     procedure PreservaTiposETextos;
     procedure ColunasRepetidasESemNome;
     procedure DoisPontosNaoViramParametro;
@@ -280,6 +281,40 @@ begin
     AssertFalse('limite igual ao total', Item.Truncated);
   finally
     Item.Free;
+  end;
+end;
+
+procedure TQueryExecTest.LimitaMemoriaDoResultado;
+const
+  ROWS = 'with recursive s as (select 1 as n union all select n + 1 from s where n < 20000) select n, ''abc'' as t from s';
+var
+  Item: TExecResult;
+  Saved: Int64;
+begin
+  { Passa pelas várias descargas do registro de alterações. }
+  Item := RunStatement(FSession, ROWS, 0);
+  try
+    AssertFalse(Item.Truncated);
+    AssertEquals(20000, Item.Data.RecordCount);
+    Item.Data.Last;
+    AssertEquals(20000, Item.Data.Fields[0].AsInteger);
+  finally
+    Item.Free;
+  end;
+
+  Saved := MaxResultBytes;
+  MaxResultBytes := 100000;
+  try
+    Item := RunStatement(FSession, ROWS, 0);
+    try
+      AssertTrue(Item.Truncated);
+      AssertTrue(Item.MemoryLimited);
+      AssertTrue((Item.Data.RecordCount > 0) and (Item.Data.RecordCount < 20000));
+    finally
+      Item.Free;
+    end;
+  finally
+    MaxResultBytes := Saved;
   end;
 end;
 

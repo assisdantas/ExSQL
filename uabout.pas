@@ -14,15 +14,13 @@ type
 
   TfrmAbout = class(TForm)
     btnOK: TBitBtn;
-    Image1: TImage;
+    imgLogo: TImage;
     lblTitle: TLabel;
     lblDescription: TLabel;
     lblVersion: TLabel;
     lblAuthor: TLabel;
-  private
-
-  public
-
+    lblLicense: TLabel;
+    procedure FormCreate(Sender: TObject);
   end;
 
 var
@@ -31,5 +29,16 @@ var
 implementation
 
 {$R *.lfm}
+
+uses
+  uicons, uversion;
+
+procedure TfrmAbout.FormCreate(Sender: TObject);
+begin
+  LoadLogo(imgLogo);
+  SetButtonIcon(btnOK, 'ok');
+  lblVersion.Caption := 'Versão ' + AppVersion;
+  lblVersion.Visible := AppVersion <> '';
+end;
 
 end.

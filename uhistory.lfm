@@ -8,8 +8,8 @@ object frmHistory: TfrmHistory
   ClientHeight = 560
   ClientWidth = 860
   Constraints.MinHeight = 420
-  Constraints.MinWidth = 780
   Position = poMainFormCenter
+  Constraints.MinWidth = 800
   object edtSearch: TEdit
     Left = 8
     Height = 23
@@ -113,71 +113,71 @@ object frmHistory: TfrmHistory
     AutoSize = False
     ShowAccelChar = False
   end
-  object btnInsert: TButton
+  object btnInsert: TBitBtn
     Left = 8
     Height = 27
     Top = 524
-    Width = 120
+    Width = 132
     Anchors = [akLeft, akBottom]
     Caption = '&Inserir no editor'
     OnClick = btnInsertClick
     TabOrder = 5
   end
-  object btnRun: TButton
-    Left = 134
+  object btnRun: TBitBtn
+    Left = 146
     Height = 27
     Top = 524
-    Width = 120
+    Width = 138
     Anchors = [akLeft, akBottom]
     Caption = '&Executar de novo'
     OnClick = btnRunClick
     TabOrder = 6
   end
-  object btnCopy: TButton
-    Left = 260
+  object btnCopy: TBitBtn
+    Left = 290
     Height = 27
     Top = 524
-    Width = 80
+    Width = 88
     Anchors = [akLeft, akBottom]
     Caption = '&Copiar'
     OnClick = btnCopyClick
     TabOrder = 7
   end
-  object btnFavorite: TButton
-    Left = 346
+  object btnFavorite: TBitBtn
+    Left = 384
     Height = 27
     Top = 524
-    Width = 95
+    Width = 108
     Anchors = [akLeft, akBottom]
     Caption = '&Favoritar...'
     OnClick = btnFavoriteClick
     TabOrder = 8
   end
-  object btnDelete: TButton
-    Left = 447
+  object btnDelete: TBitBtn
+    Left = 498
     Height = 27
     Top = 524
-    Width = 80
+    Width = 88
     Anchors = [akLeft, akBottom]
     Caption = 'E&xcluir'
     OnClick = btnDeleteClick
     TabOrder = 9
   end
-  object btnClear: TButton
-    Left = 533
+  object btnClear: TBitBtn
+    Left = 592
     Height = 27
     Top = 524
-    Width = 80
+    Width = 92
     Anchors = [akLeft, akBottom]
     Caption = '&Limpar...'
     OnClick = btnClearClick
     TabOrder = 10
   end
-  object btnClose: TButton
-    Left = 772
+  object btnClose: TBitBtn
+    Left = 760
     Height = 27
     Top = 524
-    Width = 80
+    Width = 92
     Anchors = [akRight, akBottom]
     Cancel = True
     Caption = 'Fechar'

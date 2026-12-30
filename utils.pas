@@ -5,7 +5,7 @@ unit utils;
 interface
 
 uses
-  SysUtils, Dialogs, StdCtrls;
+  SysUtils, StdCtrls;
 
 { Localiza, migra e abre o banco interno. Propaga exceção em caso de falha. }
 procedure CreateMainConnection;
@@ -24,7 +24,7 @@ var
 implementation
 
 uses
-  SQLDB, upaths, ulog, uinternaldb;
+  SQLDB, upaths, ulog, uinternaldb, umessages;
 
 procedure CreateMainConnection;
 begin
@@ -66,9 +66,7 @@ begin
       except
         on E: Exception do
         begin
-          MessageDlg('Obter dados',
-            'Ocorreu um erro ao obter dados do aplicativo. "'+E.Message+'"',
-            mtError, [mbOk], 0, mbOk);
+          ShowError('Ocorreu um erro ao obter dados do aplicativo. "'+E.Message+'"');
         end;
       end;
     end;
@@ -83,10 +81,8 @@ begin
     pós-morte de erros que o usuário não saiba/consiga descrever. }
   LogError('Exceção não tratada: ' + E.ClassName + ': ' + E.Message);
 
-  MessageDlg('ExSQL',
-    'Ocorreu um erro inesperado: "' + E.Message + '".' + LineEnding +
-    'Detalhes foram registrados em "' + LogFile + '".',
-    mtError, [mbOk], 0, mbOk);
+  ShowError('Ocorreu um erro inesperado: "' + E.Message + '".' + LineEnding +
+    'Detalhes foram registrados em "' + LogFile + '".');
 end;
 
 initialization

@@ -28,7 +28,7 @@ implementation
 uses
   {$IFDEF WINDOWS}Windows,{$ENDIF}
   Classes, SyncObjs, DB, umssqlconn, PQConnection, uoracleconn, ODBCConn, SQLite3Conn, IBConnection,
-  mysql80conn, ucredentials;
+  mysql80conn, ufirebirdconn, ucredentials;
 
 const
   TYPE_NAMES: array[TDBType] of String =
@@ -180,6 +180,40 @@ begin
   end;
 end;
 
+{ Pede ao driver a criptografia escolhida. TDBSession confere o resultado. }
+procedure ConfigureTLS(aConn: TSQLConnection; aInfo: TConnectionInfo);
+const
+  PG_MODES: array[TTLSMode] of String = ('', 'disable', 'require', 'verify-full');
+  { Valores de mysql_ssl_mode. }
+  MYSQL_MODES: array[TTLSMode] of String = ('', '1', '3', '5');
+begin
+  if aInfo.aTLS = tlsDefault then Exit;
+  if not (aInfo.aTLS in TLSModesOf(aInfo.DBType)) then
+    raise Exception.Create('O driver deste banco não oferece a opção de criptografia escolhida.');
+  if (aInfo.aTLS = tlsVerify) and not FileExists(aInfo.aCAFile) then
+    raise Exception.CreateFmt('O certificado da autoridade "%s" não foi encontrado.', [aInfo.aCAFile]);
+  case aInfo.DBType of
+    dbPostgres:
+      begin
+        aConn.Params.Add('sslmode=' + PG_MODES[aInfo.aTLS]);
+        if aInfo.aTLS = tlsVerify then
+          aConn.Params.Add('sslrootcert=''' + StringReplace(StringReplace(aInfo.aCAFile, '\', '\\', [rfReplaceAll]),
+            '''', '\''', [rfReplaceAll]) + '''');
+      end;
+    dbMySQL, dbMariaDB:
+      begin
+        aConn.Params.Add('MYSQL_OPT_SSL_MODE=' + MYSQL_MODES[aInfo.aTLS]);
+        if aInfo.aTLS = tlsVerify then
+          aConn.Params.Add('MYSQL_OPT_SSL_CA=' + aInfo.aCAFile);
+      end;
+    dbFirebird:
+      if aInfo.aTLS = tlsDisable then
+        TFirebirdConnection(aConn).ClientConfig := 'WireCrypt=Disabled'
+      else
+        TFirebirdConnection(aConn).ClientConfig := 'WireCrypt=Required';
+  end;
+end;
+
 function CreateDBConnection(aInfo: TConnectionInfo): TSQLConnection;
 var
   Password, Host, Charset: String;
@@ -192,7 +226,7 @@ begin
   Charset := aInfo.aCharset;
   case aInfo.DBType of
     dbMSSQL: Result := TMSSQLTypedConnection.Create(nil);
-    dbFirebird: Result := TIBConnection.Create(nil);
+    dbFirebird: Result := TFirebirdConnection.Create(nil);
     dbPostgres: Result := TPQConnection.Create(nil);
     dbMySQL, dbMariaDB: Result := TMySQL80Connection.Create(nil);
     dbSQLite3: Result := TSQLite3Int64Connection.Create(nil);
@@ -247,6 +281,7 @@ begin
     end;
     if (Charset <> '') and not (aInfo.DBType = dbODBC) then
       Result.CharSet := Charset;
+    ConfigureTLS(Result, aInfo);
   except
     Result.Free;
     raise;

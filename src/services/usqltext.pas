@@ -30,6 +30,12 @@ type
   end;
   TSQLStatements = array of TSQLStatement;
 
+  TSQLWarning = record
+    Text: String;      // trecho do comando
+    Line: Integer;     // no texto original
+  end;
+  TSQLWarnings = array of TSQLWarning;
+
 { aType ajusta aspas, escapes e comentários ao banco; dbUnknown usa as regras comuns. }
 function TokenizeSQL(const aSQL: String; aType: TDBType = dbUnknown; aComments: Boolean = False): TSQLTokens;
 { Divide um script em instruções. Reconhece DELIMITER (MySQL), SET TERM
@@ -55,6 +61,10 @@ function ForbidsTransaction(const aSQL: String; aType: TDBType): Boolean;
 function ReturnsRows(const aSQL: String; aType: TDBType): Boolean;
 function IsCommitCommand(const aSQL: String): Boolean;
 function IsRollbackCommand(const aSQL: String): Boolean;
+{ Comandos que excluem objetos ou atingem todas as linhas de uma tabela: DROP,
+  TRUNCATE, e DELETE e UPDATE sem WHERE. Não olha dentro de rotinas, nem de textos
+  executados por elas. }
+function FindDestructive(const aStatements: TSQLStatements; aType: TDBType): TSQLWarnings;
 { Ordena pela posição da coluna (1..n), preservando subconsultas e cláusulas
   posteriores ao ORDER BY, como LIMIT e FETCH. }
 function BuildSortedSQL(const aSQL: String; aColumn: Integer; const aDirection: String): String;
@@ -424,6 +434,160 @@ begin
   Tokens := TokenizeSQL(aSQL, aType);
   for i := 0 to High(Tokens) do
     if (Tokens[i].Depth = 0) and IsWord(Tokens[i], Wanted) then Exit(True);
+end;
+
+{ Um comando pode começar em aIndex? Separa DELETE de ON DELETE CASCADE, UPDATE de
+  FOR UPDATE, e assim por diante. }
+function StartsCommand(const aTokens: TSQLTokens; aIndex: Integer; aType: TDBType): Boolean;
+var
+  Previous: String;
+begin
+  { TRUNCATE(x, 1) e UPDATE(coluna) são funções; DO UPDATE SET é parte de INSERT. }
+  if (aIndex < High(aTokens)) and ((aTokens[aIndex + 1].Text = '(') or IsWord(aTokens[aIndex + 1], 'SET') or
+     IsWord(aTokens[aIndex + 1], 'STATISTICS')) then Exit(False);
+  if aIndex = 0 then Exit(True);
+  Previous := aTokens[aIndex - 1].Text;
+  if (Previous = 'THEN') and IsWord(aTokens[0], 'MERGE') then Exit(False);
+  { No SQL Server, os comandos de um lote dispensam separador. }
+  if aType = dbMSSQL then
+    Exit(not AnsiMatchStr(Previous, ['ON', 'FOR', 'AFTER', 'OF', 'INSTEAD', ',', '.', '@']));
+  Result := AnsiMatchStr(Previous, ['(', ')', ';', 'BEGIN', 'THEN', 'ELSE', 'LOOP', 'DO', 'ANALYZE', 'VERBOSE']);
+end;
+
+{ Último token do comando que começa em aIndex. aFiltered: há WHERE nele, sem
+  contar os de subconsultas. }
+function CommandEnd(const aTokens: TSQLTokens; aIndex: Integer; aType: TDBType; out aFiltered: Boolean): Integer;
+var
+  Cases, Level: Integer;
+  Word: String;
+begin
+  aFiltered := False;
+  Cases := 0;
+  Level := aTokens[aIndex].Depth;
+  Result := aIndex;
+  while Result < High(aTokens) do
+  begin
+    if aTokens[Result + 1].Depth < Level then Exit;
+    if aTokens[Result + 1].Depth = Level then
+    begin
+      if aTokens[Result + 1].Text = ';' then Exit;
+      Word := WordAt(aTokens, Result + 1);
+      if Word = 'CASE' then
+        Inc(Cases)
+      else if (Word = 'END') and (Cases > 0) then
+        Dec(Cases)
+      else if (Cases = 0) and (Word <> '') then
+      begin
+        if Word = 'WHERE' then
+          aFiltered := True
+        else if AnsiMatchStr(Word, ['END', 'ELSE', 'SELECT']) or
+           (AnsiMatchStr(Word, ['DELETE', 'UPDATE', 'DROP', 'TRUNCATE', 'INSERT', 'MERGE', 'EXEC', 'EXECUTE', 'IF', 'WHILE',
+             'DECLARE', 'ALTER', 'CREATE']) and StartsCommand(aTokens, Result + 1, aType)) then
+          Exit;
+      end;
+    end;
+    Inc(Result);
+  end;
+end;
+
+function DestroysData(const aTokens: TSQLTokens; aIndex: Integer; aType: TDBType; out aLast: Integer): Boolean;
+var
+  Word: String;
+  Filtered: Boolean;
+  i: Integer;
+begin
+  Result := False;
+  Word := WordAt(aTokens, aIndex);
+  if not AnsiMatchStr(Word, ['DROP', 'TRUNCATE', 'DELETE', 'UPDATE']) then Exit;
+  if IsWord(aTokens[0], 'ALTER') and (aIndex > 0) and AnsiMatchStr(Word, ['DROP', 'TRUNCATE']) then
+  begin
+    { Retirar uma regra ou um valor padrão não apaga dados. }
+    if AnsiMatchStr(WordAt(aTokens, aIndex + 1), ['CONSTRAINT', 'DEFAULT', 'NOT', 'INDEX', 'KEY', 'PRIMARY', 'FOREIGN',
+       'CHECK', 'UNIQUE', 'IDENTITY', 'EXPRESSION', 'STATISTICS']) then Exit;
+  end
+  else if not StartsCommand(aTokens, aIndex, aType) then
+    Exit;
+
+  aLast := CommandEnd(aTokens, aIndex, aType, Filtered);
+  if (Word = 'DELETE') or (Word = 'UPDATE') then Exit(not Filtered);
+  { Tabelas temporárias. }
+  if WordAt(aTokens, aIndex + 1) = 'TEMPORARY' then Exit;
+  if aType = dbMSSQL then
+    for i := aIndex + 1 to aLast do
+      if aTokens[i].Text = '#' then Exit;
+  Result := True;
+end;
+
+{ Rotinas só são gravadas, permissões não executam nada, e EXPLAIN só executa com
+  ANALYZE. }
+function OnlyDefines(const aTokens: TSQLTokens): Boolean;
+var
+  i: Integer;
+begin
+  Result := AnsiMatchStr(WordAt(aTokens, 0), ['GRANT', 'REVOKE', 'DENY', 'COMMENT']);
+  if AnsiMatchStr(WordAt(aTokens, 0), ['CREATE', 'ALTER', 'RECREATE']) then
+  begin
+    for i := 1 to 7 do
+      if AnsiMatchStr(WordAt(aTokens, i), ['PROCEDURE', 'PROC', 'FUNCTION', 'TRIGGER', 'PACKAGE', 'EVENT', 'RULE']) then
+        Exit(True)
+      else if AnsiMatchStr(WordAt(aTokens, i), ['TABLE', 'VIEW', 'INDEX']) then
+        Break;
+  end
+  else if AnsiMatchStr(WordAt(aTokens, 0), ['EXPLAIN', 'DESCRIBE', 'DESC']) then
+  begin
+    for i := 1 to 4 do
+      if WordAt(aTokens, i) = 'ANALYZE' then Exit(False);
+    Result := True;
+  end;
+end;
+
+{ Trecho em uma linha só, encurtado. }
+function Excerpt(const aText: String): String;
+const
+  MAX_LENGTH = 70;
+var
+  i, Count: Integer;
+begin
+  Result := '';
+  Count := 0;
+  for i := 1 to Length(aText) do
+  begin
+    if (aText[i] <= ' ') and ((Result = '') or (Result[Length(Result)] = ' ')) then Continue;
+    { Não divide uma letra acentuada. }
+    if (Ord(aText[i]) and $C0) <> $80 then Inc(Count);
+    if Count > MAX_LENGTH then Exit(TrimRight(Result) + '...');
+    if aText[i] <= ' ' then
+      Result := Result + ' '
+    else
+      Result := Result + aText[i];
+  end;
+end;
+
+function FindDestructive(const aStatements: TSQLStatements; aType: TDBType): TSQLWarnings;
+var
+  Tokens: TSQLTokens;
+  i, j, k, Last, Count: Integer;
+begin
+  Result := nil;
+  Count := 0;
+  for i := 0 to High(aStatements) do
+  begin
+    Tokens := TokenizeSQL(aStatements[i].Text, aType);
+    if (Length(Tokens) = 0) or OnlyDefines(Tokens) then Continue;
+    for j := 0 to High(Tokens) do
+      if (Tokens[j].Kind = tkWord) and DestroysData(Tokens, j, aType, Last) then
+      begin
+        if Count = Length(Result) then SetLength(Result, Count * 2 + 8);
+        Result[Count].Text := Excerpt(Copy(aStatements[i].Text, Tokens[j].Start, Tokens[Last].Stop - Tokens[j].Start + 1));
+        if (Tokens[j].Text = 'DELETE') or (Tokens[j].Text = 'UPDATE') then
+          Result[Count].Text := Result[Count].Text + ' (sem WHERE)';
+        Result[Count].Line := aStatements[i].Line;
+        for k := 1 to Tokens[j].Start - 1 do
+          if aStatements[i].Text[k] = #10 then Inc(Result[Count].Line);
+        Inc(Count);
+      end;
+  end;
+  SetLength(Result, Count);
 end;
 
 function IsTransactionCommand(const aSQL, aCommand: String): Boolean;

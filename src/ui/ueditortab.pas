@@ -8,8 +8,8 @@ unit ueditortab;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, ComCtrls, ExtCtrls, StdCtrls, PairSplitter, DB, DBGrids, BufDataset,
-  SynEdit, SynEditTypes, SynHighlighterSQL, udbtypes, udbsession, uqueryexec, usqltext, utextfile, usettings,
+  Classes, SysUtils, Forms, Controls, Graphics, ComCtrls, ExtCtrls, StdCtrls, Buttons, DB, DBGrids, BufDataset,
+  SynEdit, SynEditTypes, SynHighlighterSQL, umessages, udbtypes, udbsession, uqueryexec, usqltext, utextfile, usettings,
   ublockselector, uexport, uhistorystore;
 
 type
@@ -31,8 +31,9 @@ type
     FGrid: TDBGrid;
     FInfoPanel: TPanel;
     FInfoLabel: TLabel;
-    FLoadAll: TButton;
+    FLoadAll: TBitBtn;
     FTruncated: Boolean;
+    FMemoryLimited: Boolean;
     procedure LoadAllClick(Sender: TObject);
     procedure TitleClick(Column: TColumn);
     procedure UpdateTitles;
@@ -57,7 +58,8 @@ type
     FSelector: TSQLBlockSelector;
     FResults: TPageControl;
     FMessages: TMemo;
-    FMessagesPanel: TPanel;
+    FMessagesPanel, FWorkPanel: TPanel;
+    FMessagesBar, FResultsBar: TSplitter;
     FThread: TSQLExecThread;
     FCancelThread: TCancelThread;
     FCancelTries: Integer;
@@ -79,12 +81,14 @@ type
     FNeedsBackup: Boolean;
     FOnStateChanged: TNotifyEvent;
     FOnExecuted: TNotifyEvent;
-    procedure SplitterResize(Sender: TObject);
+    procedure WorkResize(Sender: TObject);
+    procedure SplitterMoved(Sender: TObject);
     procedure SpecialLineColors(Sender: TObject; Line: Integer; var Special: Boolean; var FG, BG: TColor);
     procedure EditorStatusChange(Sender: TObject; Changes: TSynStatusChanges);
     procedure EditorChange(Sender: TObject);
     procedure ThreadDone(Sender: TObject);
     procedure CancelDone(Sender: TObject);
+    function ConfirmDestructive(const aStatements: TSQLStatements): Boolean;
     procedure StartThread(const aStatements: TSQLStatements; aMaxRows: Integer; aSink: TRowSink = nil);
     procedure FinishExport(aThread: TSQLExecThread);
     procedure SaveExport(aExporter: TFileExporter);
@@ -136,6 +140,8 @@ type
     procedure InsertText(const aText: String; aCaret, aReplace: Integer);
     procedure ReplaceAllText(const aText: String);
     procedure ApplyFont;
+    { Posição e tamanho dos resultados e das mensagens, conforme as preferências. }
+    procedure ApplyPanels;
     procedure AddMessage(const aText: String);
     { Posição do cursor no texto do editor, a partir de 1. }
     function CaretPosition: Integer;
@@ -146,6 +152,7 @@ type
     property Selector: TSQLBlockSelector read FSelector;
     property Highlighter: TSynSQLSyn read FHighlighter;
     property Results: TPageControl read FResults;
+    property MessagesPanel: TPanel read FMessagesPanel;
     property ActiveResult: TResultPage read GetActiveResult;
     property Messages: TMemo read FMessages;
     property Running: Boolean read GetRunning;
@@ -171,7 +178,7 @@ function FormatElapsed(aNs: Int64): String;
 implementation
 
 uses
-  Math, Grids, RegExpr, ucatalog, ulog;
+  Math, Grids, RegExpr, ucatalog, ulog, uicons, utheme;
 
 function DialectFor(aType: TDBType): TSQLDialect;
 begin
@@ -204,6 +211,7 @@ begin
   inherited Create(aTab.Results);
   FTab := aTab;
   PageControl := aTab.Results;
+  ImageIndex := IconIndex('table');
   FSQL := aItem.SQL;
 
   FInfoPanel := TPanel.Create(Self);
@@ -216,12 +224,13 @@ begin
   FInfoLabel.Align := alClient;
   FInfoLabel.Layout := tlCenter;
   FInfoLabel.BorderSpacing.Left := 6;
-  FLoadAll := TButton.Create(Self);
+  FLoadAll := TBitBtn.Create(Self);
   FLoadAll.Parent := FInfoPanel;
   FLoadAll.Align := alRight;
   FLoadAll.AutoSize := True;
   FLoadAll.Caption := 'Carregar todas';
   FLoadAll.OnClick := @LoadAllClick;
+  SetButtonIcon(FLoadAll, 'load-all');
 
   FSource := TDataSource.Create(Self);
   FGrid := TDBGrid.Create(Self);
@@ -231,6 +240,7 @@ begin
   { A grade é só para consulta: alterações são feitas por SQL. }
   FGrid.Options := FGrid.Options - [dgEditing] + [dgDisplayMemoText];
   FGrid.ReadOnly := True;
+  FGrid.GridLineColor := ThemeColors.GridLine;
   FGrid.DataSource := FSource;
   FGrid.OnTitleClick := @TitleClick;
   ShowItem(aItem);
@@ -249,6 +259,7 @@ begin
   FreeAndNil(FData);
   FCurrentSQL := aItem.SQL;
   FTruncated := aItem.Truncated;
+  FMemoryLimited := aItem.MemoryLimited;
   FData := aItem.ExtractData;
   { As colunas anteriores pertencem a outro conjunto de campos. }
   FGrid.Columns.Clear;
@@ -261,9 +272,11 @@ begin
     FInfoLabel.Caption := '1 linha'
   else
     FInfoLabel.Caption := Format('%d linhas', [FData.RecordCount]);
-  FLoadAll.Visible := FTruncated;
+  FLoadAll.Visible := FTruncated and not FMemoryLimited;
   FLoadAll.Enabled := IsRepeatable(FCurrentSQL, FTab.Info.DBType);
-  if FTruncated and not FLoadAll.Enabled then
+  if FMemoryLimited then
+    FInfoLabel.Caption := FInfoLabel.Caption + ' O restante não cabe na memória reservada; exporte ou filtre a consulta.'
+  else if FTruncated and not FLoadAll.Enabled then
     FInfoLabel.Caption := FInfoLabel.Caption + ' Para ver todas, aumente o limite nas preferências.';
 end;
 
@@ -319,9 +332,6 @@ begin
 end;
 
 constructor TEditorTab.CreateTab(aPages: TPageControl; aInfo: TConnectionInfo; aSettings: TSettings);
-var
-  Split: TPairSplitter;
-  Bar: TSplitter;
 begin
   inherited Create(aPages);
   FInfo := aInfo.Clone;
@@ -336,37 +346,41 @@ begin
   FMessagesPanel := TPanel.Create(Self);
   FMessagesPanel.Parent := Self;
   FMessagesPanel.Align := alBottom;
-  FMessagesPanel.Height := 110;
   FMessagesPanel.BevelOuter := bvNone;
   FMessages := TMemo.Create(Self);
   FMessages.Parent := FMessagesPanel;
   FMessages.Align := alClient;
   FMessages.ReadOnly := True;
   FMessages.ScrollBars := ssAutoBoth;
-  Bar := TSplitter.Create(Self);
-  Bar.Parent := Self;
-  Bar.Align := alBottom;
-  Bar.Top := FMessagesPanel.Top - 1;
+  FMessagesBar := TSplitter.Create(Self);
+  FMessagesBar.Parent := Self;
+  FMessagesBar.Align := alBottom;
+  FMessagesBar.AutoSnap := False;
+  FMessagesBar.MinSize := 40;
+  FMessagesBar.OnMoved := @SplitterMoved;
 
-  Split := TPairSplitter.Create(Self);
-  Split.Parent := Self;
-  Split.Align := alClient;
-  Split.SplitterType := pstHorizontal;
-  Split.Cursor := crHSplit;
-  Split.Position := ClientWidth div 2;
-  Split.OnResize := @SplitterResize;
+  FWorkPanel := TPanel.Create(Self);
+  FWorkPanel.Parent := Self;
+  FWorkPanel.Align := alClient;
+  FWorkPanel.BevelOuter := bvNone;
 
   FEditor := TSynEdit.Create(Self);
-  FEditor.Parent := Split.Sides[0];
+  FEditor.Parent := FWorkPanel;
   FEditor.Align := alClient;
   FHighlighter := TSynSQLSyn.Create(Self);
   FHighlighter.SQLDialect := DialectFor(FInfo.DBType);
-  FHighlighter.CommentAttri.Foreground := clGreen;
-  FHighlighter.KeyAttri.Foreground := clNavy;
-  FHighlighter.StringAttri.Foreground := clMaroon;
-  FHighlighter.NumberAttri.Foreground := clPurple;
+  FHighlighter.CommentAttri.Foreground := ThemeColors.Comment;
+  FHighlighter.KeyAttri.Foreground := ThemeColors.Keyword;
+  FHighlighter.StringAttri.Foreground := ThemeColors.Text;
+  FHighlighter.NumberAttri.Foreground := ThemeColors.Number;
   FEditor.Highlighter := FHighlighter;
-  FEditor.LineHighlightColor.Background := $00F7F0E6;
+  FEditor.Color := clWindow;
+  FEditor.Font.Color := clWindowText;
+  FEditor.LineHighlightColor.Background := ThemeColors.CurrentLine;
+  FEditor.RightEdgeColor := ThemeColors.GridLine;
+  FEditor.Gutter.SeparatorPart.MarkupInfo.Foreground := ThemeColors.GridLine;
+  FEditor.Gutter.SeparatorPart.MarkupInfo.Background := clWindow;
+  FEditor.Gutter.LineNumberPart.MarkupInfo.Foreground := clGrayText;
   FEditor.Options := FEditor.Options + [eoTabIndent, eoTabsToSpaces, eoAutoIndent, eoBracketHighlight];
   FEditor.TabWidth := 2;
   FEditor.BlockIndent := 2;
@@ -378,9 +392,16 @@ begin
   FEditor.OnClick := @FSelector.EditorClick;
 
   FResults := TPageControl.Create(Self);
-  FResults.Parent := Split.Sides[1];
-  FResults.Align := alClient;
+  FResults.Parent := FWorkPanel;
   FResults.ShowTabs := False;
+  FResults.Images := Icons;
+  FResultsBar := TSplitter.Create(Self);
+  FResultsBar.Parent := FWorkPanel;
+  FResultsBar.AutoSnap := False;
+  FResultsBar.MinSize := 60;
+  FResultsBar.OnMoved := @SplitterMoved;
+  FWorkPanel.OnResize := @WorkResize;
+  ApplyPanels;
   UpdateCaption;
 end;
 
@@ -407,9 +428,61 @@ begin
   inherited Destroy;
 end;
 
-procedure TEditorTab.SplitterResize(Sender: TObject);
+procedure TEditorTab.ApplyPanels;
 begin
-  TPairSplitter(Sender).Position := TPairSplitter(Sender).ClientWidth div 2;
+  DisableAlign;
+  try
+    FMessagesPanel.Height := Scale96ToForm(FSettings.MessagesHeight);
+    FMessagesPanel.Visible := FSettings.ShowMessages;
+    FMessagesBar.Visible := FSettings.ShowMessages;
+    { A barra precisa ficar entre os painéis. }
+    FMessagesBar.Top := FMessagesPanel.Top - 1;
+
+    if FSettings.ResultsBeside then
+    begin
+      FResults.Align := alRight;
+      FResultsBar.Align := alRight;
+      FResultsBar.Cursor := crHSplit;
+      FResults.Left := FWorkPanel.ClientWidth;
+      FResultsBar.Left := FResults.Left - 1;
+    end
+    else
+    begin
+      FResults.Align := alBottom;
+      FResultsBar.Align := alBottom;
+      FResultsBar.Cursor := crVSplit;
+      FResults.Top := FWorkPanel.ClientHeight;
+      FResultsBar.Top := FResults.Top - 1;
+    end;
+  finally
+    EnableAlign;
+  end;
+  WorkResize(nil);
+end;
+
+{ Mantém a proporção ao redimensionar a janela. }
+procedure TEditorTab.WorkResize(Sender: TObject);
+begin
+  if FSettings.ResultsBeside then
+    FResults.Width := FWorkPanel.ClientWidth * FSettings.ResultsShare div 100
+  else
+    FResults.Height := FWorkPanel.ClientHeight * FSettings.ResultsShare div 100;
+end;
+
+procedure TEditorTab.SplitterMoved(Sender: TObject);
+var
+  Share: Integer;
+begin
+  if Sender = FMessagesBar then
+    FSettings.MessagesHeight := ScaleFormTo96(FMessagesPanel.Height)
+  else
+  begin
+    if FSettings.ResultsBeside then
+      Share := Round(100 * FResults.Width / Max(1, FWorkPanel.ClientWidth))
+    else
+      Share := Round(100 * FResults.Height / Max(1, FWorkPanel.ClientHeight));
+    FSettings.ResultsShare := EnsureRange(Share, 10, 90);
+  end;
 end;
 
 procedure TEditorTab.ApplyFont;
@@ -426,7 +499,7 @@ end;
 
 procedure TEditorTab.UpdateCaption;
 var
-  Content: String;
+  Content, Icon: String;
 begin
   if FFileName <> '' then
     Content := ExtractFileName(FFileName)
@@ -434,8 +507,16 @@ begin
     Content := 'Editor';
   if Modified then Content := Content + '*';
   Content := Content + ' <' + FInfo.aName + '>';
-  if Running then Content := '▶ ' + Content;
   if Caption <> Content then Caption := Content;
+  if Running then
+    Icon := 'loading'
+  else if FSuspended then
+    Icon := 'disconnect'
+  else if HasPendingWork then
+    Icon := 'pending'
+  else
+    Icon := 'sql-editor';
+  if ImageIndex <> IconIndex(Icon) then ImageIndex := IconIndex(Icon);
 end;
 
 function TEditorTab.GetRunning: Boolean;
@@ -511,8 +592,8 @@ procedure TEditorTab.SpecialLineColors(Sender: TObject; Line: Integer; var Speci
 begin
   if Line <> FErrorLine then Exit;
   Special := True;
-  BG := $00C8C8FF;
-  FG := clBlack;
+  BG := ThemeColors.ErrorLine;
+  FG := ThemeColors.ErrorText;
 end;
 
 procedure TEditorTab.EditorChange(Sender: TObject);
@@ -536,6 +617,38 @@ begin
   FThread := TSQLExecThread.Create(FSession, aStatements, aMaxRows, @ThreadDone, aSink);
   FThread.Start;
   Changed;
+end;
+
+{ Um só aviso por execução. }
+function TEditorTab.ConfirmDestructive(const aStatements: TSQLStatements): Boolean;
+const
+  MAX_SHOWN = 8;
+var
+  Found: TSQLWarnings;
+  Content: String;
+  i: Integer;
+begin
+  Result := True;
+  if not FSettings.WarnDestructive then Exit;
+  Found := FindDestructive(aStatements, FInfo.DBType);
+  if Length(Found) = 0 then Exit;
+  Content := 'Estes comandos excluem objetos ou atingem todas as linhas, em "' + FInfo.aName + '":' + LineEnding;
+  for i := 0 to High(Found) do
+    if i < MAX_SHOWN then
+      Content := Content + LineEnding + Format('Linha %d: %s', [FExecLine + Found[i].Line - 1, Found[i].Text]);
+  if Length(Found) > MAX_SHOWN then
+    Content := Content + LineEnding + Format('e mais %d.', [Length(Found) - MAX_SHOWN]);
+  if FSession.AutoCommit then
+    Content := Content + LineEnding + LineEnding + 'O autocommit está ativo: não será possível desfazer com Rollback.'
+  else
+    for i := 0 to High(aStatements) do
+      if CommitsImplicitly(aStatements[i].Text, FInfo.DBType) then
+      begin
+        Content := Content + LineEnding + LineEnding +
+          'Este banco confirma sozinho comandos como DROP e TRUNCATE: não será possível desfazer com Rollback.';
+        Break;
+      end;
+  Result := Confirm(Content, 'Executar');
 end;
 
 procedure TEditorTab.ExecuteText(aScope: TExecScope);
@@ -564,6 +677,7 @@ begin
   end;
   if Length(Statements) = 0 then
     raise Exception.Create('Não há instrução SQL para executar.');
+  if not ConfirmDestructive(Statements) then Exit;
 
   FReloadPage := nil;
   FLastEntry.Started := FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', Now);

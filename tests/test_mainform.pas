@@ -7,7 +7,7 @@ unit test_mainform;
 interface
 
 uses
-  Classes, fpcunit, testregistry, ExtCtrls, ComCtrls, PairSplitter, Controls, udbtypes, ueditortab;
+  Classes, fpcunit, testregistry, ExtCtrls, ComCtrls, Controls, udbtypes, ueditortab;
 
 type
   TMainFormTest = class(TTestCase)
@@ -17,6 +17,7 @@ type
     FAnswer: Integer;
     FDialogTimer: TTimer;
     FRunHistory: Boolean;    // responde ao histórico com Executar de novo
+    FTyped: String;          // digitado na caixa de texto ou no nome da conexão
     procedure AnswerDialog(Sender: TObject);
     procedure AddConnection(const aName, aGroup: String; aFavorite: Boolean);
     procedure SelectConnection(const aName: String);
@@ -60,13 +61,34 @@ type
     procedure FormularioNaoGuardaSenha;
     procedure FormularioTestaConexao;
     procedure PreferenciasRecusamAtalhoRepetido;
+    procedure AcoesTemIcone;
+    procedure ArvoreTemIconePorNivel;
+    procedure PaineisEscolhidosSaoLembrados;
+    procedure TemaEscolhidoELembrado;
+    procedure FecharPerguntaNaoDescartaCopia;
+    procedure ComandoDestrutivoPedeConfirmacao;
+    procedure FormularioGravaCriptografia;
+    {$IFDEF WINDOWS}
+    procedure BarraDeMenusMantemItens;
+    {$ENDIF}
+    procedure CriaEditaDuplicaEExcluiConexao;
+    procedure CopiaNomeDoObjeto;
+    procedure SubstituiTexto;
+    procedure VaiParaLinhaERecua;
+    procedure FonteEscolhidaELembrada;
+    procedure JanelaVoltaAoLugar;
+    procedure JanelaForaDaTelaVolta;
+    procedure FecharDuranteExecucaoAvisa;
+    procedure RegistraErro;
+    procedure SobreMostraVersao;
   end;
 
 implementation
 
 uses
-  SysUtils, Forms, Dialogs, umain, ucreateconn, uconnstore, uinternaldb, utils, upaths, urecovery,
-  usettings, upreferences, utextfile, uexport, uexportform, uhistory, uhistorystore, usavedsql, usavedsqlform;
+  {$IFDEF WINDOWS}Windows,{$ENDIF} SysUtils, Types, Contnrs, Forms, Dialogs, ActnList, umain, ucreateconn, uconnstore, uinternaldb, utils, upaths, urecovery,
+  usettings, upreferences, utextfile, uexport, uexportform, uhistory, uhistorystore, usavedsql, usavedsqlform,
+  uicons, umessages, ulog, uabout, uversion, Clipbrd, StdCtrls, IniFiles;
 
 const
   LONG_QUERY = 'with recursive t(n) as (select 1 union all select n + 1 from t where n < %d) select count(*) from t';
@@ -108,6 +130,7 @@ begin
   FDialogTimer.Interval := 100;
   FDialogTimer.OnTimer := @AnswerDialog;
   FDialogs := 0;
+  FTyped := '';
 end;
 
 procedure TMainFormTest.TearDown;
@@ -121,6 +144,8 @@ end;
 { Responde à caixa de diálogo aberta. O executável de testes não tem o manifesto
   do Windows, então a LCL usa um formulário próprio para o diálogo. }
 procedure TMainFormTest.AnswerDialog(Sender: TObject);
+var
+  i: Integer;
 begin
   if Assigned(Screen.ActiveCustomForm) and (fsModal in Screen.ActiveCustomForm.FormState) then
   begin
@@ -130,6 +155,16 @@ begin
       TfrmHistory(Screen.ActiveCustomForm).btnRunClick(nil);
       Exit;
     end;
+    if (FTyped <> '') and (Screen.ActiveCustomForm = frmCreateConn) then
+    begin
+      frmCreateConn.edtName.Text := FTyped;
+      frmCreateConn.btnSaveClick(nil);
+      Exit;
+    end;
+    if FTyped <> '' then
+      for i := 0 to Screen.ActiveCustomForm.ComponentCount - 1 do
+        if Screen.ActiveCustomForm.Components[i] is TEdit then
+          TEdit(Screen.ActiveCustomForm.Components[i]).Text := FTyped;
     Screen.ActiveCustomForm.ModalResult := FAnswer;
   end;
 end;
@@ -178,7 +213,7 @@ end;
 
 function TMainFormTest.Tab: TEditorTab;
 begin
-  Result := frmMain.PageControl1.ActivePage as TEditorTab;
+  Result := frmMain.pgcEditors.ActivePage as TEditorTab;
 end;
 
 procedure TMainFormTest.Execute(const aSQL: String);
@@ -285,8 +320,8 @@ begin
   AssertTrue('a outra aba continua executando', Slow.Running);
   AssertFalse('fechar durante execução é recusado', frmMain.CloseQuery);
   AssertEquals('a outra aba não recebe mensagens desta', '', Slow.Messages.Text);
-  frmMain.PageControl1.ActivePage := Slow;
-  frmMain.PageControl1Change(nil);
+  frmMain.pgcEditors.ActivePage := Slow;
+  frmMain.pgcEditorsChange(nil);
   frmMain.actCancelExecutionExecute(nil);
   WaitIdle(Slow);
 end;
@@ -409,7 +444,7 @@ begin
   frmMain.actCopyNameExecute(nil);
   frmMain.actGenerateSelectExecute(nil);
   Pump(400);
-  AssertEquals(2, frmMain.PageControl1.PageCount);
+  AssertEquals(2, frmMain.pgcEditors.PageCount);
   AssertTrue(Tab.Editor.Text, Pos('FROM "t1";', Tab.Editor.Text) > 0);
   AssertFalse('texto gerado não pede para salvar', Tab.Modified);
   frmMain.actGetDDLExecute(nil);
@@ -420,13 +455,13 @@ begin
   Tree.Selected := Table;
   frmMain.actCopyDDLExecute(nil);
   Pump(400);
-  AssertEquals('copiar não abre aba', 3, frmMain.PageControl1.PageCount);
-  frmMain.PageControl1.ActivePageIndex := 0;
+  AssertEquals('copiar não abre aba', 3, frmMain.pgcEditors.PageCount);
+  frmMain.pgcEditors.ActivePageIndex := 0;
   Execute('insert into t1 values (7, ''sete'')');
   Tab.Commit;
   frmMain.actOpenTableExecute(nil);
   Pump(900);
-  AssertEquals(4, frmMain.PageControl1.PageCount);
+  AssertEquals(4, frmMain.pgcEditors.PageCount);
   AssertEquals('os dados são exibidos', 7, FirstValue);
 
   { Atualizar relê só a categoria e mantém a árvore aberta. }
@@ -440,13 +475,15 @@ begin
 
   { Objeto que sumiu: avisa em vez de abrir uma aba vazia. }
   Tree.Selected := Child(Child(Tree.Selected, 'Tabelas'), 't2');
+  FAnswer := mrYes;
   Execute('drop table t2');
+  FAnswer := mrNo;
   Tab.Commit;
   FDialogs := 0;
   frmMain.actGetDDLExecute(nil);
   Pump(700);
   AssertTrue('o erro deve ser mostrado', FDialogs > 0);
-  AssertEquals(4, frmMain.PageControl1.PageCount);
+  AssertEquals(4, frmMain.pgcEditors.PageCount);
 end;
 
 procedure TMainFormTest.ReconectaAbaSuspensa;
@@ -468,6 +505,7 @@ end;
 
 procedure TMainFormTest.FalhaDeConexaoAvisa;
 var
+  Limit: QWord;
   Info: TConnectionInfo;
 begin
   Info := TConnectionInfo.Create;
@@ -483,7 +521,10 @@ begin
   SelectConnection('Quebrada');
   frmMain.actConnectExecute(nil);
   AssertFalse('estado conectando', frmMain.actConnect.Enabled);
-  Pump(1500);
+  Limit := GetTickCount64 + 10000;
+  repeat
+    Pump(200);
+  until ((FDialogs > 0) and frmMain.actConnect.Enabled) or (GetTickCount64 > Limit);
   AssertTrue('o erro deve ser mostrado', FDialogs > 0);
   AssertTrue('permite tentar de novo', frmMain.actConnect.Enabled);
   AssertFalse(frmMain.actDisconnect.Enabled);
@@ -518,10 +559,10 @@ begin
   Tab.Editor.Modified := True;
   FAnswer := mrCancel;
   frmMain.actCloseExecute(nil);
-  AssertEquals(1, frmMain.PageControl1.PageCount);
+  AssertEquals(1, frmMain.pgcEditors.PageCount);
   FAnswer := mrNo;
   frmMain.actCloseExecute(nil);
-  AssertEquals(0, frmMain.PageControl1.PageCount);
+  AssertEquals(0, frmMain.pgcEditors.PageCount);
   AssertFalse(frmMain.actExecuteSQL.Enabled);
 end;
 
@@ -573,15 +614,15 @@ begin
   Pump(500);
   Tab.Editor.Text := 'select p. from pessoa p';
   Tab.Editor.CaretXY := Point(10, 1);
-  frmMain.SynCompletion1.Editor := Tab.Editor;
+  frmMain.cmpSQL.Editor := Tab.Editor;
   { A primeira chamada pede as colunas; a seguinte já as encontra. }
   for Attempt := 1 to 2 do
   begin
     Position := 0;
-    frmMain.SynCompletion1.OnSearchPosition(Position);
+    frmMain.cmpSQL.OnSearchPosition(Position);
     Pump(500);
   end;
-  AssertEquals('codigo,nome', frmMain.SynCompletion1.ItemList.CommaText);
+  AssertEquals('codigo,nome', frmMain.cmpSQL.ItemList.CommaText);
 end;
 
 procedure TMainFormTest.RecuperaDocumento;
@@ -604,7 +645,7 @@ begin
   end;
   FAnswer := mrYes;
   frmMain.RecoverDocuments;
-  AssertEquals(1, frmMain.PageControl1.PageCount);
+  AssertEquals(1, frmMain.pgcEditors.PageCount);
   AssertEquals('select ''perdido''', Trim(Tab.Editor.Text));
   AssertTrue(Tab.Modified);
   AssertEquals('Teste', Tab.Info.aName);
@@ -774,10 +815,10 @@ begin
   SelectConnection('Teste');
   FAnswer := mrYes;
   frmMain.actDisconnectExecute(nil);
-  Pages := frmMain.PageControl1.PageCount;
+  Pages := frmMain.pgcEditors.PageCount;
   FRunHistory := True;
   frmMain.actQueryHistoryExecute(nil);
-  AssertEquals('abre em outra aba', Pages + 1, frmMain.PageControl1.PageCount);
+  AssertEquals('abre em outra aba', Pages + 1, frmMain.pgcEditors.PageCount);
   WaitIdle(Tab);
   AssertEquals(1, FirstValue);
   AssertEquals('select count(*) from h', TrimRight(Tab.Editor.Text));
@@ -785,14 +826,16 @@ begin
   { O que altera dados pede confirmação. }
   Execute('delete from h');
   Tab.Rollback;
-  Pages := frmMain.PageControl1.PageCount;
+  Pages := frmMain.pgcEditors.PageCount;
   FAnswer := mrNo;
   frmMain.actQueryHistoryExecute(nil);
-  AssertEquals(Pages, frmMain.PageControl1.PageCount);
+  AssertEquals('recusado, o comando fica na aba para conferência', Pages + 1, frmMain.pgcEditors.PageCount);
+  AssertFalse(Tab.Running);
+  AssertEquals('', Tab.LastEntry.SQL);
   FAnswer := mrYes;
   frmMain.actQueryHistoryExecute(nil);
   WaitIdle(Tab);
-  AssertEquals(Pages + 1, frmMain.PageControl1.PageCount);
+  AssertEquals(Pages + 2, frmMain.pgcEditors.PageCount);
   AssertTrue(Tab.LastEntry.Status = hsSuccess);
   AssertEquals(1, Tab.LastEntry.Rows);
 end;
@@ -932,7 +975,7 @@ begin
   Loaded := TSettings.Create;
   try
     Defaults.Add('actExecuteSQL=F5');
-    Form := TfrmPreferences.CreateFor(frmMain.Settings, frmMain.ActionList1, Defaults);
+    Form := TfrmPreferences.CreateFor(frmMain.Settings, frmMain.aclMain, Defaults);
     AssertTrue(Form.Apply);
     Form.List.Items[0].SubItems[0] := 'F9';
     Form.List.Items[1].SubItems[0] := 'F9';
@@ -941,7 +984,7 @@ begin
     AssertTrue(Form.Apply);
     frmMain.Settings.Save(SettingsFile);
     Loaded.Load(SettingsFile);
-    AssertEquals('F9', Loaded.GetShortCut(frmMain.ActionList1.Actions[0].Name, ''));
+    AssertEquals('F9', Loaded.GetShortCut(frmMain.aclMain.Actions[0].Name, ''));
   finally
     Loaded.Free;
     Form.Free;
@@ -949,8 +992,456 @@ begin
   end;
 end;
 
+procedure TMainFormTest.AcoesTemIcone;
+var
+  i: Integer;
+begin
+  AssertTrue(frmMain.aclMain.ActionCount > 50);
+  for i := 0 to frmMain.aclMain.ActionCount - 1 do
+    AssertTrue(frmMain.aclMain.Actions[i].Name, TAction(frmMain.aclMain.Actions[i]).ImageIndex >= 0);
+end;
+
+procedure TMainFormTest.ArvoreTemIconePorNivel;
+var
+  Connection, Table: TTreeNode;
+
+  procedure Check(const aIcon: String; aNode: TTreeNode);
+  begin
+    AssertEquals(aNode.Text, IconIndex(aIcon), aNode.ImageIndex);
+    AssertEquals(aNode.Text, aNode.ImageIndex, aNode.SelectedIndex);
+  end;
+
+begin
+  OpenTab;
+  Execute('create table t1 (codigo integer primary key, nome text); create index ix1 on t1 (nome); ' +
+    'create view v1 as select 1 as um;');
+  Tab.Commit;
+  SelectConnection('Teste');
+  Connection := frmMain.tvwConnection.Selected;
+  Table := Child(Child(Connection, 'Tabelas'), 't1');
+  Check('category', Table.Parent);
+  Check('table', Table);
+  Check('view', Child(Child(Connection, 'Views'), 'v1'));
+  Check('column', Child(Child(Table, 'Colunas'), 'nome'));
+  Check('index', Child(Child(Table, 'Índices'), 'ix1'));
+end;
+
+procedure TMainFormTest.PaineisEscolhidosSaoLembrados;
+var
+  Loaded: TSettings;
+begin
+  OpenTab;
+  AssertTrue(frmMain.pnlExplorer.Visible);
+  AssertTrue(Tab.MessagesPanel.Visible);
+  frmMain.actShowExplorerExecute(nil);
+  frmMain.actShowMessagesExecute(nil);
+  frmMain.actResultsBesideExecute(nil);
+  AssertFalse(frmMain.pnlExplorer.Visible);
+  AssertFalse(Tab.MessagesPanel.Visible);
+  AssertFalse(frmMain.actShowMessages.Checked);
+  AssertTrue(frmMain.actResultsBeside.Checked);
+
+  frmMain.Settings.ResultsShare := 35;
+  frmMain.Settings.Save(SettingsFile);
+  Loaded := TSettings.Create;
+  try
+    Loaded.Load(SettingsFile);
+    AssertFalse(Loaded.ShowMessages);
+    AssertTrue(Loaded.ResultsBeside);
+    AssertEquals(35, Loaded.ResultsShare);
+  finally
+    Loaded.Free;
+  end;
+
+  frmMain.actShowExplorerExecute(nil);
+  AssertTrue(frmMain.pnlExplorer.Visible);
+end;
+
+procedure TMainFormTest.TemaEscolhidoELembrado;
+var
+  Defaults: TStringList;
+  Form: TfrmPreferences;
+  Loaded: TSettings;
+begin
+  Defaults := TStringList.Create;
+  Form := nil;
+  Loaded := TSettings.Create;
+  try
+    Loaded.Load(SettingsFile);
+    AssertTrue('sem escolha, segue o sistema', Loaded.Theme = tmSystem);
+    Form := TfrmPreferences.CreateFor(frmMain.Settings, frmMain.aclMain, Defaults);
+    Form.ThemeBox.ItemIndex := Ord(tmDark);
+    AssertTrue(Form.Apply);
+    frmMain.Settings.Save(SettingsFile);
+    Loaded.Load(SettingsFile);
+    AssertTrue(Loaded.Theme = tmDark);
+  finally
+    Loaded.Free;
+    Form.Free;
+    Defaults.Free;
+  end;
+end;
+
+{ Só o botão de recusa pode descartar os documentos recuperáveis. }
+procedure TMainFormTest.FecharPerguntaNaoDescartaCopia;
+begin
+  FAnswer := mrCancel;
+  AssertTrue(ConfirmSafe('Recuperar?', 'Recuperar', 'Descartar'));
+  AssertFalse('nas demais perguntas, fechar é recusar', Confirm('Continuar?'));
+  FAnswer := mrNo;
+  AssertFalse(ConfirmSafe('Recuperar?', 'Recuperar', 'Descartar'));
+  AssertEquals(3, FDialogs);
+end;
+
+procedure TMainFormTest.ComandoDestrutivoPedeConfirmacao;
+begin
+  OpenTab;
+  Execute('create table t (a int); insert into t values (1), (2)');
+  Tab.Commit;
+  AssertEquals('comandos comuns não perguntam', 0, FDialogs);
+
+  FAnswer := mrNo;
+  Execute('delete from t');
+  AssertEquals(1, FDialogs);
+  AssertFalse('recusado, nada é executado', Tab.HasPendingWork);
+
+  FAnswer := mrYes;
+  Execute('delete from t; drop table t');
+  AssertEquals('uma pergunta por execução', 2, FDialogs);
+  AssertTrue(Tab.HasPendingWork);
+  Tab.Rollback;
+
+  frmMain.Settings.WarnDestructive := False;
+  Execute('delete from t');
+  AssertEquals(2, FDialogs);
+  Tab.Rollback;
+end;
+
+procedure TMainFormTest.FormularioGravaCriptografia;
+
+  procedure SelectType(aType: TDBType);
+  begin
+    frmCreateConn.cbbType.ItemIndex := frmCreateConn.cbbType.Items.IndexOfObject(TObject(PtrInt(Ord(aType))));
+    frmCreateConn.cbbTypeChange(nil);
+  end;
+
+var
+  Infos: TObjectList;
+  Info: TConnectionInfo;
+begin
+  frmCreateConn.FormShow(nil);
+  SelectType(dbMSSQL);
+  AssertFalse('o driver não oferece', frmCreateConn.cbbTLS.Enabled);
+  SelectType(dbFirebird);
+  AssertEquals(3, frmCreateConn.cbbTLS.Items.Count);
+  SelectType(dbPostgres);
+  AssertEquals(4, frmCreateConn.cbbTLS.Items.Count);
+  AssertFalse(frmCreateConn.edtCAFile.Enabled);
+  frmCreateConn.cbbTLS.ItemIndex := Ord(tlsVerify);
+  frmCreateConn.cbbTLSChange(nil);
+  AssertTrue(frmCreateConn.edtCAFile.Enabled);
+  frmCreateConn.edtName.Text := 'AAA';
+  frmCreateConn.edtDatabase.Text := 'banco';
+  FAnswer := mrOK;
+  frmCreateConn.btnSaveClick(nil);
+  AssertEquals('exige o certificado', 1, FDialogs);
+  frmCreateConn.edtCAFile.Text := 'C:\ca.pem';
+  frmCreateConn.btnSaveClick(nil);
+
+  Infos := LoadConnectionInfos;
+  try
+    Info := TConnectionInfo(Infos[0]);
+    AssertEquals('AAA', Info.aName);
+    AssertTrue(Info.aTLS = tlsVerify);
+    AssertEquals('C:\ca.pem', Info.aCAFile);
+  finally
+    Infos.OwnsObjects := True;
+    Infos.Free;
+  end;
+end;
+
+{$IFDEF WINDOWS}
+function HiliteMenuItem(aWnd: HWND; aMenu: HMENU; aItem, aFlags: UINT): LongBool; stdcall; external 'user32';
+
+{ Sem a proteção de umenubar, redesenhar o primeiro item apaga os demais. }
+procedure TMainFormTest.BarraDeMenusMantemItens;
+
+  { True se o último item da barra tem algo além do fundo. }
+  function LastItemVisible: Boolean;
+  var
+    DC: HDC;
+    Area, Window: Windows.TRect;
+    X, Y: Integer;
+    First: COLORREF;
+  begin
+    Result := False;
+    GetWindowRect(frmMain.Handle, Window);
+    GetMenuItemRect(frmMain.Handle, GetMenu(frmMain.Handle), frmMain.mmnMain.Items.Count - 1, Area);
+    OffsetRect(Area, -Window.Left, -Window.Top);
+    DC := GetWindowDC(frmMain.Handle);
+    try
+      First := GetPixel(DC, Area.Left, Area.Top);
+      for Y := (Area.Top + Area.Bottom) div 2 - 3 to (Area.Top + Area.Bottom) div 2 + 3 do
+        for X := Area.Left to Area.Right - 1 do
+          if GetPixel(DC, X, Y) <> First then Exit(True);
+    finally
+      ReleaseDC(frmMain.Handle, DC);
+    end;
+  end;
+
+begin
+  frmMain.Show;
+  Pump(300);
+  AssertTrue('barra desenhada', LastItemVisible);
+  { Estado que um desenho interrompido deixa na LCL. }
+  SetProp(frmMain.Handle, 'LCL_MENUREDRAW', 1);
+  HiliteMenuItem(frmMain.Handle, GetMenu(frmMain.Handle), 0, MF_BYPOSITION or MF_HILITE);
+  Pump(100);
+  AssertTrue('os outros itens continuam na barra', LastItemVisible);
+end;
+
+{$ENDIF}
+
+procedure TMainFormTest.CriaEditaDuplicaEExcluiConexao;
+
+  function Names: String;
+  var
+    Node: TTreeNode;
+  begin
+    Result := '';
+    for Node in frmMain.tvwConnection.Items do
+      if TObject(Node.Data) is TConnectionInfo then Result := Result + TConnectionInfo(Node.Data).aName + ';';
+  end;
+
+begin
+  OpenTab;
+  Execute('create table t (a integer)');
+  Tab.Commit;
+  Execute('insert into t values (1)');
+  FTyped := 'Outra';
+  FAnswer := mrNo;
+  frmMain.actEditConnExecute(nil);
+  AssertEquals('recusar o descarte mantém a conexão', 'Teste;', Names);
+  AssertTrue(Tab.HasPendingWork);
+
+  Tab.Rollback;
+  frmMain.actEditConnExecute(nil);
+  AssertEquals('Outra;', Names);
+  Pump(500);
+  Execute('select count(*) from t');
+  AssertEquals('a aba segue com a conexão editada', 0, FirstValue);
+
+  SelectConnection('Outra');
+  FTyped := 'Cópia';
+  FAnswer := mrOK;
+  frmMain.actCopyConnExecute(nil);
+  AssertTrue(Names, Pos('Outra;', Names) > 0);
+  AssertTrue(Names, Pos('Cópia;', Names) > 0);
+
+  FTyped := '';
+  SelectConnection('Cópia');
+  FAnswer := mrNo;
+  frmMain.actDeleteConnExecute(nil);
+  AssertTrue('recusar mantém', Pos('Cópia;', Names) > 0);
+  FAnswer := mrYes;
+  frmMain.actDeleteConnExecute(nil);
+  AssertEquals('Outra;', Names);
+
+  SelectConnection('Outra');
+  frmMain.actDeleteConnExecute(nil);
+  AssertEquals('', Names);
+end;
+
+procedure TMainFormTest.CopiaNomeDoObjeto;
+var
+  Previous: String;
+begin
+  OpenTab;
+  Execute('create table "Meu Nome" ("Col A" integer)');
+  Tab.Commit;
+  SelectConnection('Teste');
+  frmMain.tvwConnection.Selected := Child(Child(frmMain.tvwConnection.Selected, 'Tabelas'), 'Meu Nome');
+  Previous := Clipboard.AsText;
+  try
+    frmMain.actCopyNameExecute(nil);
+    AssertEquals('"Meu Nome"', Clipboard.AsText);
+  finally
+    Clipboard.AsText := Previous;
+  end;
+end;
+
+procedure TMainFormTest.SubstituiTexto;
+var
+  Dialog: TReplaceDialog;
+  i: Integer;
+begin
+  OpenTab;
+  Dialog := nil;
+  for i := 0 to frmMain.ComponentCount - 1 do
+    if frmMain.Components[i] is TReplaceDialog then Dialog := TReplaceDialog(frmMain.Components[i]);
+  Tab.Editor.Text := 'ação Ação reação';
+  Tab.Editor.CaretXY := Types.Point(1, 1);
+  Dialog.FindText := 'ação';
+  Dialog.ReplaceText := 'a ação';
+  Dialog.Options := [frDown, frWholeWord];
+  Dialog.OnFind(Dialog);
+  AssertEquals('ação', Tab.Editor.SelText);
+  Dialog.OnReplace(Dialog);
+  AssertEquals('a ação Ação reação', Tab.Editor.Lines[0]);
+  AssertEquals('avança para a próxima', 'Ação', Tab.Editor.SelText);
+
+  Dialog.ReplaceText := 'x';
+  Dialog.Options := [frDown, frReplaceAll, frMatchCase];
+  Dialog.OnReplace(Dialog);
+  AssertEquals('a x Ação rex', Tab.Editor.Lines[0]);
+  Tab.Editor.Undo;
+  AssertEquals('desfaz tudo de uma vez', 'a ação Ação reação', Tab.Editor.Lines[0]);
+end;
+
+procedure TMainFormTest.VaiParaLinhaERecua;
+begin
+  OpenTab;
+  Tab.Editor.Text := 'a' + LineEnding + 'b' + LineEnding + 'c';
+  FAnswer := mrOK;
+  FTyped := '2';
+  frmMain.actGoToLineExecute(nil);
+  AssertEquals(2, Tab.Editor.CaretY);
+  FTyped := '99';
+  frmMain.actGoToLineExecute(nil);
+  AssertEquals('limita à última linha', 3, Tab.Editor.CaretY);
+  FTyped := 'x';
+  frmMain.actGoToLineExecute(nil);
+  AssertEquals('ignora o que não é número', 3, Tab.Editor.CaretY);
+
+  Tab.Editor.BlockBegin := Types.Point(1, 1);
+  Tab.Editor.BlockEnd := Types.Point(2, 2);
+  frmMain.actIndentExecute(nil);
+  AssertTrue(Tab.Editor.Lines[0], Tab.Editor.Lines[0][1] in [' ', #9]);
+  AssertEquals('b', Trim(Tab.Editor.Lines[1]));
+  AssertTrue(Tab.Editor.Lines[1] <> 'b');
+  AssertEquals('c', Tab.Editor.Lines[2]);
+  frmMain.actUnindentExecute(nil);
+  AssertEquals('a', Tab.Editor.Lines[0]);
+  AssertEquals('b', Tab.Editor.Lines[1]);
+end;
+
+{ A escolha usa a janela do Windows; aqui entra o que vem depois dela. }
+procedure TMainFormTest.FonteEscolhidaELembrada;
+begin
+  frmMain.Settings.FontName := 'Consolas';
+  frmMain.Settings.FontSize := 17;
+  frmMain.Settings.Save(SettingsFile);
+  FreeAndNil(frmMain);
+  frmMain := TfrmMain.Create(nil);
+  frmMain.LoadConnections;
+  OpenTab;
+  AssertEquals('Consolas', Tab.Editor.Font.Name);
+  AssertEquals(17, Tab.Editor.Font.Size);
+end;
+
+procedure TMainFormTest.JanelaVoltaAoLugar;
+var
+  Action: TCloseAction;
+begin
+  try
+    frmMain.Show;
+    frmMain.SetBounds(60, 70, 810, 560);
+    frmMain.pnlExplorer.Width := 233;
+    Pump(100);
+    Action := caHide;
+    frmMain.OnClose(frmMain, Action);
+    FreeAndNil(frmMain);
+    frmMain := TfrmMain.Create(nil);
+    frmMain.Show;
+    Pump(100);
+    AssertEquals(60, frmMain.Left);
+    AssertEquals(70, frmMain.Top);
+    AssertEquals(810, frmMain.Width);
+    AssertEquals(560, frmMain.Height);
+    AssertEquals(233, frmMain.pnlExplorer.Width);
+  finally
+    DeleteFile(LayoutFile);
+  end;
+end;
+
+{ Posição gravada em um monitor que não existe mais. }
+procedure TMainFormTest.JanelaForaDaTelaVolta;
+var
+  Ini: TIniFile;
+  Area, Visible: Types.TRect;
+begin
+  try
+    Ini := TIniFile.Create(LayoutFile);
+    try
+      Ini.WriteInteger('MainWindow', 'Left', 20000);
+      Ini.WriteInteger('MainWindow', 'Top', -9000);
+      Ini.WriteInteger('MainWindow', 'Width', 800);
+      Ini.WriteInteger('MainWindow', 'Height', 500);
+    finally
+      Ini.Free;
+    end;
+    FreeAndNil(frmMain);
+    frmMain := TfrmMain.Create(nil);
+    frmMain.Show;
+    Pump(100);
+    Area := Screen.DesktopRect;
+    AssertTrue(Format('janela em %d,%d', [frmMain.Left, frmMain.Top]),
+      Types.IntersectRect(Visible, Area, frmMain.BoundsRect));
+    AssertTrue('a barra de título fica acessível', frmMain.Top >= Area.Top);
+  finally
+    DeleteFile(LayoutFile);
+  end;
+end;
+
+procedure TMainFormTest.FecharDuranteExecucaoAvisa;
+begin
+  OpenTab;
+  Tab.Editor.Text := Format(LONG_QUERY, [2000000000]);
+  frmMain.actExecuteSQLExecute(nil);
+  Pump(200);
+  FAnswer := mrOK;
+  AssertFalse(frmMain.CloseQuery);
+  AssertEquals(1, FDialogs);
+  frmMain.actCloseExecute(nil);
+  AssertEquals('a aba continua aberta', 1, frmMain.pgcEditors.PageCount);
+  AssertTrue(Tab.Running);
+  frmMain.actCancelExecutionExecute(nil);
+  WaitIdle(Tab);
+end;
+
+procedure TMainFormTest.RegistraErro;
+var
+  Content: TStringList;
+begin
+  DeleteFile(LogFile);
+  LogError('falha de teste: ação');
+  LogError('segunda');
+  Content := TStringList.Create;
+  try
+    Content.LoadFromFile(LogFile);
+    AssertEquals(2, Content.Count);
+    AssertTrue(Content[0], Pos('falha de teste: ação', Content[0]) > 0);
+  finally
+    Content.Free;
+    DeleteFile(LogFile);
+  end;
+end;
+
+{ O executável de testes não tem versão; aí o texto some, em vez de ficar pela metade. }
+procedure TMainFormTest.SobreMostraVersao;
+var
+  Form: TfrmAbout;
+begin
+  Form := TfrmAbout.Create(nil);
+  try
+    AssertEquals(AppVersion <> '', Form.lblVersion.Visible);
+    AssertTrue(Pos('GPL 3.0', Form.lblLicense.Caption) > 0);
+  finally
+    Form.Free;
+  end;
+end;
+
 initialization
-  RegisterClass(TPairSplitterSide);
   RegisterTest(TMainFormTest);
 
 end.

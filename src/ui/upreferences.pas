@@ -8,14 +8,16 @@ uses
   Classes, SysUtils, Forms, Controls, StdCtrls, Spin, ComCtrls, ActnList, usettings;
 
 type
-  { Preferências de execução, histórico e atalhos. }
+  { Preferências de aparência, execução, histórico e atalhos. }
   TfrmPreferences = class(TForm)
   private
     FSettings: TSettings;
     FActions: TActionList;
     FDefaults: TStrings;
+    FTheme: TComboBox;
     FMaxRows: TSpinEdit;
     FAutoCommit: TCheckBox;
+    FWarnDestructive: TCheckBox;
     FKeepHistory: TCheckBox;
     FHistoryDays: TSpinEdit;
     FList: TListView;
@@ -33,6 +35,8 @@ type
     constructor CreateFor(aSettings: TSettings; aActions: TActionList; aDefaults: TStrings);
     { Grava em aSettings; devolve False se houver atalho repetido. }
     function Apply: Boolean;
+    property ThemeBox: TComboBox read FTheme;
+    property WarnDestructive: TCheckBox read FWarnDestructive;
     property HistoryDays: TSpinEdit read FHistoryDays;
     property List: TListView read FList;
     property KeyEdit: TEdit read FKey;
@@ -41,7 +45,11 @@ type
 implementation
 
 uses
-  LCLType, LCLProc, Dialogs, Menus;
+  LCLType, LCLProc, Menus, Buttons, uicons, umessages;
+
+const
+  { Na ordem de TThemeMode. }
+  THEME_NAMES: array[TThemeMode] of String = ('Igual ao do sistema', 'Claro', 'Escuro');
 
 function CleanCaption(const aText: String): String;
 begin
@@ -58,9 +66,10 @@ constructor TfrmPreferences.CreateFor(aSettings: TSettings; aActions: TActionLis
     Result.SetBounds(aLeft, aTop, 300, 16);
   end;
 
-  function AddButton(const aText: String; aLeft, aTop, aWidth: Integer; aClick: TNotifyEvent): TButton;
+  function AddButton(const aText, aIcon: String; aLeft, aTop, aWidth: Integer; aClick: TNotifyEvent): TBitBtn;
   begin
-    Result := TButton.Create(Self);
+    Result := TBitBtn.Create(Self);
+    SetButtonIcon(Result, aIcon);
     Result.Parent := Self;
     Result.Caption := aText;
     Result.SetBounds(aLeft, aTop, aWidth, 25);
@@ -69,6 +78,7 @@ constructor TfrmPreferences.CreateFor(aSettings: TSettings; aActions: TActionLis
 
 var
   i: Integer;
+  Mode: TThemeMode;
   Current: TAction;
   Item: TListItem;
 begin
@@ -79,38 +89,56 @@ begin
   Caption := 'Preferências';
   BorderStyle := bsDialog;
   Position := poMainFormCenter;
-  SetBounds(0, 0, 460, 528);
+  SetBounds(0, 0, 460, 590);
 
-  AddLabel('Linhas carregadas por resultado (0 = todas)', 12, 15);
+  AddLabel('Tema (vale ao abrir o ExSQL de novo)', 12, 15);
+  FTheme := TComboBox.Create(Self);
+  FTheme.Parent := Self;
+  FTheme.SetBounds(288, 11, 160, 23);
+  FTheme.Style := csDropDownList;
+  for Mode in TThemeMode do FTheme.Items.Add(THEME_NAMES[Mode]);
+  FTheme.ItemIndex := Ord(FSettings.Theme);
+  {$IFNDEF WINDOWS}
+  FTheme.ItemIndex := Ord(tmSystem);
+  FTheme.Enabled := False;
+  {$ENDIF}
+
+  AddLabel('Linhas carregadas por resultado (0 = todas)', 12, 49);
   FMaxRows := TSpinEdit.Create(Self);
   FMaxRows.Parent := Self;
-  FMaxRows.SetBounds(340, 11, 108, 23);
+  FMaxRows.SetBounds(340, 45, 108, 23);
   FMaxRows.MaxValue := 10000000;
   FMaxRows.Increment := 100;
   FMaxRows.Value := FSettings.MaxRows;
   FAutoCommit := TCheckBox.Create(Self);
   FAutoCommit.Parent := Self;
-  FAutoCommit.SetBounds(12, 42, 400, 19);
+  FAutoCommit.SetBounds(12, 76, 400, 19);
   FAutoCommit.Caption := 'Ativar autocommit nas novas abas';
   FAutoCommit.Checked := FSettings.AutoCommit;
 
+  FWarnDestructive := TCheckBox.Create(Self);
+  FWarnDestructive.Parent := Self;
+  FWarnDestructive.SetBounds(12, 104, 436, 19);
+  FWarnDestructive.Caption := 'Confirmar DROP, TRUNCATE, e DELETE e UPDATE sem WHERE';
+  FWarnDestructive.Checked := FSettings.WarnDestructive;
+
   FKeepHistory := TCheckBox.Create(Self);
   FKeepHistory.Parent := Self;
-  FKeepHistory.SetBounds(12, 70, 400, 19);
+  FKeepHistory.SetBounds(12, 132, 400, 19);
   FKeepHistory.Caption := 'Registrar as execuções no histórico';
   FKeepHistory.Checked := FSettings.KeepHistory;
-  AddLabel('Excluir do histórico após (dias; 0 = nunca)', 12, 101);
+  AddLabel('Excluir do histórico após (dias; 0 = nunca)', 12, 163);
   FHistoryDays := TSpinEdit.Create(Self);
   FHistoryDays.Parent := Self;
-  FHistoryDays.SetBounds(340, 97, 108, 23);
+  FHistoryDays.SetBounds(340, 159, 108, 23);
   FHistoryDays.MaxValue := 36500;
   FHistoryDays.Increment := 30;
   FHistoryDays.Value := FSettings.HistoryDays;
 
-  AddLabel('Atalhos', 12, 132);
+  AddLabel('Atalhos', 12, 194);
   FList := TListView.Create(Self);
   FList.Parent := Self;
-  FList.SetBounds(12, 152, 436, 288);
+  FList.SetBounds(12, 214, 436, 288);
   FList.ViewStyle := vsReport;
   FList.ReadOnly := True;
   FList.RowSelect := True;
@@ -129,17 +157,17 @@ begin
     Item.Data := Current;
   end;
 
-  AddLabel('Pressione o novo atalho:', 12, 454).Width := 150;
+  AddLabel('Pressione o novo atalho:', 12, 516).Width := 150;
   FKey := TEdit.Create(Self);
   FKey.Parent := Self;
-  FKey.SetBounds(170, 450, 120, 23);
+  FKey.SetBounds(152, 512, 100, 23);
   FKey.OnKeyDown := @KeyDownCapture;
   FKey.OnKeyPress := @KeyPressBlock;
   FKey.Enabled := False;
-  AddButton('Limpar', 298, 449, 65, @ClearClick);
-  AddButton('Restaurar', 368, 449, 80, @ResetClick);
-  AddButton('Salvar', 290, 491, 75, @SaveClick);
-  AddButton('Cancelar', 373, 491, 75, nil).ModalResult := mrCancel;
+  AddButton('Limpar', 'clear', 258, 511, 85, @ClearClick);
+  AddButton('Restaurar', 'restore', 348, 511, 100, @ResetClick);
+  AddButton('Salvar', 'save', 254, 553, 94, @SaveClick);
+  AddButton('Cancelar', 'cancel-dialog', 354, 553, 94, nil).ModalResult := mrCancel;
 end;
 
 procedure TfrmPreferences.ListSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
@@ -210,8 +238,10 @@ var
 begin
   Result := Duplicated = '';
   if not Result then Exit;
+  FSettings.Theme := TThemeMode(FTheme.ItemIndex);
   FSettings.MaxRows := FMaxRows.Value;
   FSettings.AutoCommit := FAutoCommit.Checked;
+  FSettings.WarnDestructive := FWarnDestructive.Checked;
   FSettings.KeepHistory := FKeepHistory.Checked;
   FSettings.HistoryDays := FHistoryDays.Value;
   FSettings.ClearShortCuts;
@@ -229,7 +259,7 @@ begin
   if Apply then
     ModalResult := mrOK
   else
-    MessageDlg('ExSQL', 'Atalho repetido: ' + Duplicated, mtWarning, [mbOk], 0, mbOk);
+    ShowWarning('Atalho repetido: ' + Duplicated);
 end;
 
 end.

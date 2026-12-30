@@ -57,22 +57,28 @@ SQL Server e Oracle foram validados depois, junto com a Fase 5; no Oracle, só p
 - Snippets, consultas favoritas e geradores de INSERT, UPDATE e DELETE.
 - Levados adiante: comparação de scripts, histórico de documentos e informações da sessão e do servidor. No Oracle, falta validar a exportação em SQL INSERT.
 
-## Fase 7 — Interface
+## Fase 7 — Interface (concluída)
 
-- Temas, painéis ajustáveis, nomes de componentes e mensagens consistentes: T09.
+- Temas claro, escuro e do sistema; painéis ajustáveis.
+- Ícones próprios, indicadores de conexão e execução, mensagens consistentes.
+- Nomes de componentes: T09. O nome `project1` foi trocado na Fase 10.
 
-## Fase 8 — Segurança e desempenho
+## Fase 8 — Segurança e desempenho (concluída)
 
-- Opções de TLS: S05. Aviso para comandos destrutivos.
-- Verificação de vazamentos e testes com grandes volumes.
+- Opções de criptografia por conexão: S05. Aviso para comandos destrutivos.
+- Leitura em blocos, limite de memória por resultado e verificação de vazamentos.
+- Levados adiante: criptografia no SQL Server, no Oracle e por ODBC, e exportação em blocos no MySQL e no MariaDB.
 
-## Fase 9 — Testes finais
+## Fase 9 — Testes finais (concluída)
 
-- Matriz completa por SGBD e regressão da interface.
+- Matriz completa por SGBD e regressão da interface: [TEST_MATRIX.md](TEST_MATRIX.md).
+- Levados adiante: PostgreSQL, MySQL, MariaDB e Firebird em 32 bits, e gravação no Oracle.
 
-## Fase 10 — Lançamento
+## Fase 10 — Lançamento (concluída)
 
-- Instalador para Windows, pacote para Linux, licença e documentação final: T10.
+- Instaladores para Windows, pacote `.deb`, licença GPL 3.0 e documentação final: T09, T10.
+- Senhas protegidas pelo chaveiro no Linux e no macOS.
+- Levados adiante: validar no macOS, assinar os instaladores e testar os demais bancos no Linux.
 
 ## Riscos
 

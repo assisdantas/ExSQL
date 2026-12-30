@@ -9,9 +9,11 @@
 | MySQL | 8.0.46 | `libmysql.dll` 8.0.40 | Aprovado | Não testado |
 | MariaDB | 11.8.10 | `libmysql.dll` 8.0.40 | Aprovado | Não testado |
 | Firebird | 5.0 | `fbclient.dll` | Aprovado | A biblioteca disponível era antiga demais para o servidor |
-| ODBC | Driver do Microsoft Access | Gerenciador do Windows | Aprovado | Aprovado |
+| ODBC | Drivers do Microsoft Access e do SQL Server 2022 (18) | Gerenciador do Windows | Aprovado | Aprovado |
 | SQL Server | 2022 | `dblib.dll` (FreeTDS) distribuída pelo Free Pascal, versão 1.3 | Aprovado | Aprovado |
 | Oracle | 19c | `oci.dll` 23.26 (64 bits) e 21 (32 bits) | Aprovado só para leitura | Aprovado só para leitura |
+
+A tabela vale para o Windows. No Linux de 64 bits foram aprovados o SQLite e o PostgreSQL 17; os demais não foram testados.
 
 "Aprovado" cobre conexão, senha incorreta, tipos e acentos, transações, sessões independentes, scripts, cancelamento quando há suporte, metadados e, nos bancos com DDL, a recriação dos objetos pelo texto gerado.
 
@@ -51,13 +53,43 @@ Observações sobre o DDL:
 
 Abandonar libera a aba com uma nova conexão. O comando pode continuar no banco até terminar.
 
+## Criptografia da conexão
+
+Escolhida no cadastro de cada conexão. "Testar conexão" mostra o protocolo em uso.
+
+| Banco | Automática | Sem criptografia | Exigir | Exigir e verificar o servidor |
+|---|---|---|---|---|
+| PostgreSQL, MySQL, MariaDB | Testado | Testado | Testado | Testado, com o certificado da autoridade |
+| Firebird | Testado | Testado | Testado | Não existe; o Firebird cifra sem certificados |
+| SQL Server | Sem opção no driver | | | |
+| Oracle, ODBC | Configurado fora do ExSQL | | | |
+
+- **Automática** mantém o comportamento da biblioteca cliente. No PostgreSQL e no MySQL, ela tenta cifrar, mas aceita uma conexão aberta sem avisar.
+- **Exigir** não confere a identidade do servidor. Em redes não confiáveis, use a verificação.
+- **Exigir e verificar o servidor** confere a autoridade e o nome. O campo Host precisa ter o nome que está no certificado.
+- No MySQL, no MariaDB e no Firebird, uma biblioteca antiga pode ignorar a opção. Por isso o ExSQL pergunta ao servidor e recusa a conexão se não puder confirmar a criptografia.
+- Certificado de cliente não é oferecido.
+- No SQL Server, use ODBC com `Encrypt=yes`: testado com o driver 18 e `TrustServerCertificate=yes`, que cifra sem conferir a identidade do servidor. No Oracle, configure o `sqlnet.ora` do cliente ou informe um descritor com `TCPS`; não foi testado.
+
+## Resultados grandes
+
+| Banco | Grade com limite de linhas | Exportar todas as linhas |
+|---|---|---|
+| PostgreSQL | Lê só o necessário, por um cursor no servidor | Em blocos |
+| MySQL, MariaDB | Lê só o necessário, por `sql_select_limit` | A biblioteca carrega tudo na memória antes |
+| Demais | O driver entrega aos poucos | O driver entrega aos poucos |
+
+- No PostgreSQL, no MySQL e no MariaDB, isso só vale para leituras simples. Uma consulta que chama uma função desconhecida é executada por inteiro, porque limitá-la mudaria quantas vezes a função roda. Nesse caso, a biblioteca carrega todo o resultado.
+- No MySQL e no MariaDB, um `LIMIT` escrito na consulta prevalece sobre o limite de linhas.
+- As linhas carregadas em um resultado ocupam até cerca de 2 GB no ExSQL de 64 bits e 512 MB no de 32 bits. Ao atingir o limite, o ExSQL avisa e mostra o que já leu.
+
 ## Limitações conhecidas
 
 - A biblioteca cliente precisa ter a mesma arquitetura do ExSQL, 32 ou 64 bits.
 - O ExSQL usa uma única biblioteca por tipo de banco. Para trocar, é preciso reiniciá-lo. MySQL e MariaDB contam como o mesmo tipo.
-- PostgreSQL e MySQL entregam o resultado completo ao cliente. O limite de linhas reduz o que é exibido, não o que trafega.
 - No PostgreSQL, após um erro dentro da transação, é preciso usar Rollback antes de continuar.
 - No MySQL, no MariaDB e no Oracle, comandos como `CREATE TABLE` confirmam a transação sozinhos.
+- No Firebird, um cliente anterior ao 3.0 não cifra e, com um servidor atual, falha ao ler parte do catálogo.
 - No SQL Server, a `dblib.dll` precisa da `libiconv` que a acompanha, na mesma pasta.
 - No SQL Server, a conexão feita com a `dblib.dll` testada não é cifrada, e servidores que exigem criptografia podem recusá-la. Use-a só em redes confiáveis.
 - No SQL Server, uma leitura comum espera pelas alterações pendentes de outra sessão, inclusive de outra aba. O explorador lê sem esperar e pode mostrar objetos ainda não confirmados.

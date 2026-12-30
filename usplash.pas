@@ -12,13 +12,10 @@ type
   { TfrmSplash }
 
   TfrmSplash = class(TForm)
-    Image1: TImage;
-    Label1: TLabel;
-    Label2: TLabel;
-  private
-
-  public
-
+    imgLogo: TImage;
+    lblTitle: TLabel;
+    lblDescription: TLabel;
+    procedure FormCreate(Sender: TObject);
   end;
 
 var
@@ -27,6 +24,14 @@ var
 implementation
 
 {$R *.lfm}
+
+uses
+  uicons;
+
+procedure TfrmSplash.FormCreate(Sender: TObject);
+begin
+  LoadLogo(imgLogo);
+end;
 
 end.
 

@@ -32,8 +32,13 @@ function NodeItem(aNode: TTreeNode): TCatalogItem;
 
 implementation
 
+uses
+  uicons;
+
 const
   LOADING_TEXT = 'Carregando...';
+  KIND_ICONS: array[TCatalogKind] of String = ('', 'schema', 'table', 'table', 'view', 'mat-view', 'sequence', 'trigger',
+    'procedure', 'function', 'package', 'synonym', 'database', 'user', 'column', 'key', 'constraint', 'index', 'grant');
 
 destructor TExplorerEntry.Destroy;
 begin
@@ -60,9 +65,11 @@ begin
   Result := (aNode.Count = 1) and not Assigned(aNode.Items[0].Data) and (aNode.Items[0].Text = LOADING_TEXT);
 end;
 
-function AddNode(aParent: TTreeNode; const aText: String): TTreeNode;
+function AddNode(aParent: TTreeNode; const aText, aIcon: String): TTreeNode;
 begin
   Result := TTreeNodes(aParent.Owner).AddChild(aParent, aText);
+  Result.ImageIndex := IconIndex(aIcon);
+  Result.SelectedIndex := Result.ImageIndex;
 end;
 
 procedure AddList(aParent: TTreeNode; aKind: TCatalogKind; const aSchema, aObject: String);
@@ -70,13 +77,13 @@ var
   Node: TTreeNode;
   Entry: TExplorerEntry;
 begin
-  Node := AddNode(aParent, KIND_TITLES[aKind]);
+  Node := AddNode(aParent, KIND_TITLES[aKind], 'category');
   Entry := TExplorerEntry.Create;
   Node.Data := Entry;
   Entry.ListKind := aKind;
   Entry.Schema := aSchema;
   Entry.Parent := aObject;
-  AddNode(Node, LOADING_TEXT);
+  AddNode(Node, LOADING_TEXT, 'loading');
 end;
 
 procedure AddLists(aParent: TTreeNode; aKinds: TCatalogKinds; const aSchema, aObject: String);
@@ -99,7 +106,7 @@ begin
     Caption := Caption + ' : ' + StringReplace(AdjustLineBreaks(aItem.Detail, tlbsLF), #10, ' ', [rfReplaceAll]);
   if (aItem.Kind = ckSchema) and (aItem.Name = aService.DefaultSchema) then
     Caption := Caption + ' (padrão)';
-  Node := AddNode(aParent, Caption);
+  Node := AddNode(aParent, Caption, KIND_ICONS[aItem.Kind]);
   Entry := TExplorerEntry.Create;
   Node.Data := Entry;
   Entry.Item := aItem.Clone;
@@ -109,7 +116,7 @@ begin
     Entry.Parent := aItem.Name;
   end;
   if (aItem.Kind = ckSchema) or (ObjectKinds(aService.Info.DBType, aItem.Kind) <> []) then
-    AddNode(Node, LOADING_TEXT);
+    AddNode(Node, LOADING_TEXT, 'loading');
 end;
 
 procedure FillExplorer(aNode: TTreeNode; aService: TMetadataService);
@@ -123,7 +130,7 @@ begin
     if HasSchemas(aService.Info.DBType) then
     begin
       if aService.ListError(ckSchema, '', '') <> '' then
-        AddNode(aNode, '(erro: ' + aService.ListError(ckSchema, '', '') + ')');
+        AddNode(aNode, '(erro: ' + aService.ListError(ckSchema, '', '') + ')', 'warning');
       Schemas := aService.Items(ckSchema, '', '');
       if Assigned(Schemas) then
         for i := 0 to Schemas.Count - 1 do
@@ -159,9 +166,9 @@ begin
     for i := 0 to List.Count - 1 do
       AddItem(aNode, TCatalogItem(List[i]), aService);
     if Error <> '' then
-      AddNode(aNode, '(erro: ' + Error + ')')
+      AddNode(aNode, '(erro: ' + Error + ')', 'warning')
     else if List.Count = 0 then
-      AddNode(aNode, '(vazio)');
+      AddNode(aNode, '(vazio)', '');
     { Só agora, para o nó não se recolher por ficar sem filhos. }
     aNode.Items[0].Delete;
     if not Assigned(aEntry.Item) and (Error = '') then
@@ -233,7 +240,7 @@ begin
     while aNode.Count > 1 do aNode.Items[aNode.Count - 1].Delete;
     if aNode.Count = 1 then
     begin
-      AddNode(aNode, LOADING_TEXT);
+      AddNode(aNode, LOADING_TEXT, 'loading');
       aNode.Items[0].Delete;
     end;
   finally

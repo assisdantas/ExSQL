@@ -34,7 +34,7 @@ type
 implementation
 
 uses
-  Dialogs;
+  Buttons, uicons, umessages;
 
 const
   SEPARATORS: array[0..2] of Char = (';', ',', #9);
@@ -80,11 +80,12 @@ var
     Result.OnChange := aChange;
   end;
 
-  function AddButton(const aText: String; aLeft: Integer): TButton;
+  function AddButton(const aText, aIcon: String; aLeft: Integer): TBitBtn;
   begin
-    Result := TButton.Create(Self);
+    Result := TBitBtn.Create(Self);
     Result.Caption := aText;
-    Place(Result, aLeft, 268, 85, 27);
+    SetButtonIcon(Result, aIcon);
+    Place(Result, aLeft, 268, 96, 27);
   end;
 
 begin
@@ -129,8 +130,8 @@ begin
   FTable.Text := aOptions.TableName;
   FTable.TextHint := 'Nome usado no INSERT';
 
-  AddButton('Exportar...', 282).OnClick := @SaveClick;
-  with AddButton('Cancelar', 373) do
+  AddButton('Exportar...', 'export', 260).OnClick := @SaveClick;
+  with AddButton('Cancelar', 'cancel-dialog', 362) do
   begin
     Cancel := True;
     ModalResult := mrCancel;
@@ -178,7 +179,7 @@ procedure TfrmExport.SaveClick(Sender: TObject);
 begin
   if FTable.Enabled and (Trim(FTable.Text) = '') then
   begin
-    MessageDlg('Exportar', 'Informe o nome da tabela.', mtWarning, [mbOk], 0, mbOk);
+    ShowWarning('Informe o nome da tabela.');
     Exit;
   end;
   ModalResult := mrOK;

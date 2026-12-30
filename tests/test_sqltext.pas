@@ -25,6 +25,7 @@ type
     procedure DivideRotinasPorBanco;
     procedure LocalizaInstrucaoNoCursor;
     procedure ClassificaComandos;
+    procedure LocalizaComandosDestrutivos;
   end;
 
 implementation
@@ -181,6 +182,67 @@ begin
   AssertFalse(ForbidsTransaction('pragma journal_mode', dbSQLite3));
   AssertTrue(ReturnsRows('insert into a values (1) returning x', dbPostgres));
   AssertFalse(ReturnsRows('insert into a values (''returning'')', dbPostgres));
+end;
+
+procedure TSQLTextTest.LocalizaComandosDestrutivos;
+
+  procedure Check(aExpected: Integer; const aSQL: String; aType: TDBType = dbPostgres);
+  begin
+    AssertEquals(aSQL, aExpected, Length(FindDestructive(SplitSQL(aSQL, aType), aType)));
+  end;
+
+var
+  Found: TSQLWarnings;
+begin
+  Check(1, 'drop table a');
+  Check(1, 'truncate a');
+  Check(1, 'delete from a');
+  Check(1, 'update a set x = 1');
+  Check(1, 'update only a set x = 1');
+  Check(1, 'alter table a drop column b');
+  Check(1, 'alter table a drop b', dbOracle);
+  Check(1, 'delete from a returning x');
+  Check(1, '/* where */ delete from a -- where');
+  Check(1, 'delete from a; delete from b where x = 1');
+  Check(2, 'delete from a; drop table b');
+  { O WHERE de uma subconsulta não filtra o comando. }
+  Check(1, 'update a set x = (select max(y) from b where z = 1)');
+  Check(1, 'with q as (delete from a returning *) select * from q where x = 1');
+  Check(1, 'with q as (select 1 from b where x = 1) delete from a');
+  Check(0, 'with q as (delete from a where x = 1 returning *) select * from q');
+  Check(1, 'explain analyze delete from a');
+  Check(1, 'begin delete from a; delete from b where x = 1; end;', dbOracle);
+
+  Check(0, 'select 1');
+  Check(0, 'select ''drop table a''');
+  Check(0, 'delete from a where x = 1');
+  Check(0, 'update a set x = case when y = 1 then 2 else 3 end where z = 1');
+  Check(0, 'select * from a for update');
+  Check(0, 'select a.delete, update from a');
+  Check(0, 'select truncate(1.234, 1)', dbMySQL);
+  Check(0, 'insert into a values (1) on duplicate key update x = 1', dbMySQL);
+  Check(0, 'insert into a values (1) on conflict (x) do update set y = 1');
+  Check(0, 'create table a (x int references b on delete cascade on update cascade)');
+  Check(0, 'create table a (x int, d timestamp default now() on update now())', dbMySQL);
+  Check(0, 'grant select, update, delete on a to b');
+  Check(0, 'create trigger t after delete on a begin delete from b; end', dbSQLite3);
+  Check(0, 'create or replace procedure p as begin delete from a; end;', dbOracle);
+  Check(0, 'alter table a drop constraint c');
+  Check(0, 'alter table a alter column b drop not null');
+  Check(0, 'explain delete from a');
+  Check(0, 'merge into a using b on (a.x = b.x) when matched then update set y = 1', dbOracle);
+  Check(0, 'merge into a using b on a.x = b.x when matched then delete;', dbMSSQL);
+  Check(0, 'drop temporary table a', dbMySQL);
+  Check(0, 'drop table #a', dbMSSQL);
+  Check(0, 'update statistics a', dbMSSQL);
+  Check(2, 'declare @x int delete from a update b set x = 1', dbMSSQL);
+  Check(1, 'declare @x int delete from a select * from b where x = 1', dbMSSQL);
+  Check(0, 'declare @x int; if @x = 1 delete from a where x = @x', dbMSSQL);
+
+  Found := FindDestructive(SplitSQL('select 1;'#10#10'with q as (select 1)'#10'delete'#10'  from a', dbPostgres), dbPostgres);
+  AssertEquals(1, Length(Found));
+  AssertEquals(4, Found[0].Line);
+  AssertEquals('delete from a (sem WHERE)', Found[0].Text);
 end;
 
 initialization

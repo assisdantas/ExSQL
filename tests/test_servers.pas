@@ -45,6 +45,8 @@ type
     procedure CriaRotinaPorScript;
     procedure CancelaConsulta;
     procedure LeMetadados;
+    procedure RespeitaCriptografia;
+    procedure LimitaGrandesResultados;
   end;
 
 const
@@ -198,8 +200,8 @@ begin
   FSession.Open;
   Stamp := 'timestamp';
   Decimal := 'decimal(15,2)';
-  { O SQL do Access não aceita DECIMAL por ODBC. }
-  if FKind = dbODBC then Decimal := 'double';
+  { O SQL do Access não aceita DECIMAL por ODBC; FLOAT vale nele e no SQL Server. }
+  if FKind = dbODBC then Decimal := 'float';
   if FKind in [dbMySQL, dbMariaDB, dbMSSQL, dbODBC] then Stamp := 'datetime';
   Run('create table exsql_t (i integer, n ' + Decimal + ', s varchar(20), d ' + Stamp + ')');
   Run('commit');
@@ -276,9 +278,9 @@ begin
     dbODBC: Blob := '';
   end;
   if FKind in [dbMySQL, dbMariaDB, dbMSSQL, dbODBC] then Stamp := 'datetime';
-  if FKind = dbODBC then Decimal := 'double';
+  if FKind = dbODBC then Decimal := 'float';
   Table := 'create table exsql_t (i integer, n ' + Decimal + ', f double precision, s varchar(60), d ' + Stamp;
-  if FKind = dbODBC then Table := StringReplace(Table, 'double precision', 'double', []);
+  if FKind = dbODBC then Table := StringReplace(Table, 'double precision', 'float', []);
   if FKind <> dbODBC then Table := Table + ', dia date, h time, b ' + Blob;
   Table := Table + ')';
   Run(Table);
@@ -546,9 +548,125 @@ begin
 end;
 
 const
-  TESTS: array[0..9] of String = ('ExportaEReimporta', 'ConectaEIdentifica', 'RecusaSenhaErradaERecupera', 'ExecutaEPreservaTipos',
+  TESTS: array[0..10] of String = ('ExportaEReimporta', 'ConectaEIdentifica', 'RecusaSenhaErradaERecupera', 'ExecutaEPreservaTipos',
     'ControlaTransacao', 'SessoesIndependentes', 'ExibeResultadosEspeciais', 'CriaRotinaPorScript',
-    'CancelaConsulta', 'LeMetadados');
+    'CancelaConsulta', 'LeMetadados', 'LimitaGrandesResultados');
+
+{ A leitura por cursor e o limite da sessão não podem mudar o resultado, vazar para
+  os comandos seguintes, nem encerrar a transação. }
+procedure TServerTest.LimitaGrandesResultados;
+
+  procedure Check(const aSQL: String; aMaxRows, aExpected: Integer; aTruncated: Boolean);
+  var
+    Item: TExecResult;
+  begin
+    Item := RunStatement(FSession, aSQL, aMaxRows);
+    try
+      AssertEquals(aSQL, aExpected, Item.RowsAffected);
+      AssertEquals(aSQL, aTruncated, Item.Truncated);
+      Item.Data.Last;
+      AssertEquals('ordem', aExpected, Item.Data.Fields[0].AsInteger);
+    finally
+      Item.Free;
+    end;
+  end;
+
+var
+  Rows, Message: String;
+begin
+  FSession.Open;
+  TryRun('drop table exsql_l');
+  Run('create table exsql_l (a int)');
+  FSession.Transaction.Commit;
+  Run('insert into exsql_l values (1), (2), (3), (4), (5), (6), (7), (8), (9), (10)');
+  { 10 x 10 x 10 x 5: mais de um bloco, e múltiplo exato do bloco com 4000. }
+  Rows := 'select (x.a - 1) * 1000 + (y.a - 1) * 100 + (z.a - 1) * 10 + w.a as n from exsql_l x, exsql_l y, exsql_l z, ' +
+    'exsql_l w where x.a <= %d order by 1';
+  AssertTrue(FSession.Transaction.HasPendingWork);
+  Check(Format(Rows, [5]), 0, 5000, False);
+  Check(Format(Rows, [4]), 0, 4000, False);
+  Check(Format(Rows, [5]), 100, 100, True);
+  Check(Format(Rows, [5]), 5000, 5000, False);
+  Check('select a from exsql_l order by a', 10, 10, False);
+  Check('select a from exsql_l order by a', 9, 9, True);
+  AssertTrue('a transação continua aberta', FSession.Transaction.HasPendingWork);
+  if FKind <> dbPostgres then
+    AssertTrue('o limite da sessão é restaurado', StrToQWord(Value('select concat(@@sql_select_limit)')) > 1000000);
+
+  Message := '';
+  try
+    RunStatement(FSession, 'select inexistente from exsql_l', 100).Free;
+  except
+    on E: Exception do Message := E.Message;
+  end;
+  WriteLn('  ', StringReplace(Trim(Message), LineEnding, ' | ', [rfReplaceAll]));
+  AssertTrue(Pos('inexistente', Message) > 0);
+  AssertEquals('o cursor não aparece no erro', 0, Pos('CURSOR', Message));
+  if FKind = dbPostgres then
+  begin
+    AssertTrue('posição na consulta original', Pos('LINE 1: select inexistente', Message) > 0);
+    AssertTrue(Pos('Character: 8', Message) > 0);
+  end;
+  FSession.Transaction.Rollback;
+  Run('drop table exsql_l');
+  FSession.Transaction.Commit;
+end;
+
+{ EXSQL_TEST_TLS_CA: certificado da autoridade que assinou o do servidor. O
+  servidor testado precisa oferecer criptografia. }
+procedure TServerTest.RespeitaCriptografia;
+var
+  Info: TConnectionInfo;
+
+  { A criptografia informada pelo servidor, ou o erro da conexão. }
+  function Attempt(aMode: TTLSMode; const aCAFile, aHost: String; out aError: String): String;
+  var
+    Session: TDBSession;
+  begin
+    Result := '';
+    aError := '';
+    Info.aTLS := aMode;
+    Info.aCAFile := aCAFile;
+    if aHost <> '' then Info.aHost := aHost;
+    Session := TDBSession.Create(Info);
+    try
+      try
+        Session.Open;
+        Result := Session.Encryption;
+      except
+        on E: Exception do aError := Trim(E.Message);
+      end;
+    finally
+      Session.Free;
+    end;
+    WriteLn('  ', Ord(aMode), ': ', Result, ' ', StringReplace(Copy(aError, 1, 160), LineEnding, ' ', [rfReplaceAll]));
+  end;
+
+var
+  CAFile, Error: String;
+begin
+  CAFile := GetEnvironmentVariable('EXSQL_TEST_TLS_CA');
+  Info := ServerInfo(FKind);
+  try
+    Attempt(tlsDefault, '', '', Error);
+    AssertEquals('', Error);
+    AssertEquals('sem criptografia', '', Attempt(tlsDisable, '', '', Error));
+    AssertEquals('', Error);
+    AssertTrue('exigida', Attempt(tlsRequire, '', '', Error) <> '');
+    AssertEquals('', Error);
+    if FKind = dbFirebird then Exit;
+
+    AssertTrue('verificada', Attempt(tlsVerify, CAFile, 'localhost', Error) <> '');
+    AssertEquals('', Error);
+    Attempt(tlsVerify, CAFile + '.outra', 'localhost', Error);
+    AssertTrue('deve recusar outra autoridade', Error <> '');
+    { O certificado só vale para localhost. }
+    Attempt(tlsVerify, CAFile, '127.0.0.1', Error);
+    AssertTrue('deve recusar outro nome', Error <> '');
+  finally
+    Info.Free;
+  end;
+end;
 
 procedure RegisterServers;
 var
@@ -562,9 +680,12 @@ begin
       Suite := TTestSuite.Create(VARIABLES[Kind]);
       for i := Low(TESTS) to High(TESTS) do
         { Os tipos usados na exportação não existem no Oracle. }
-        if (Kind <> dbOracle) or (TESTS[i] <> 'ExportaEReimporta') then
+        if ((Kind <> dbOracle) or (TESTS[i] <> 'ExportaEReimporta')) and
+           ((Kind in [dbPostgres, dbMySQL, dbMariaDB]) or (TESTS[i] <> 'LimitaGrandesResultados')) then
           Suite.AddTest(TServerTest.CreateFor(Kind, TESTS[i]));
       if Kind = dbMSSQL then Suite.AddTest(TServerTest.CreateFor(Kind, 'LeTiposProprios'));
+      if (GetEnvironmentVariable('EXSQL_TEST_TLS_CA') <> '') and (TLSModesOf(Kind) <> []) then
+        Suite.AddTest(TServerTest.CreateFor(Kind, 'RespeitaCriptografia'));
       GetTestRegistry.AddTest(Suite);
     end;
 end;
