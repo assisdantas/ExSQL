@@ -7,6 +7,7 @@ unit test_productivity;
 interface
 
 uses
+  {$IFDEF DARWIN}BaseUnix,{$ENDIF}
   Classes, fpcunit, testregistry, udbsession, uexport;
 
 type
@@ -525,6 +526,10 @@ begin
   finally
     Zip.Free;
   end;
+  {$IFDEF DARWIN}
+  { No macOS, o TUnZipper extrai os arquivos sem permissão de leitura. }
+  FpChmod(FDir + 'pacote/xl/worksheets/sheet1.xml', &644);
+  {$ENDIF}
   Sheet := ReadFile(FDir + 'pacote' + PathDelim + 'xl' + PathDelim + 'worksheets' + PathDelim + 'sheet1.xml');
   Contains('<c r="A2"><v>7</v></c>', Sheet);
   Contains('<c r="B2"><v>1234567.89</v></c>', Sheet);

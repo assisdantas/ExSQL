@@ -29,7 +29,11 @@ As senhas ficam protegidas pelo chaveiro da sessão, como o GNOME Keyring. **Sem
 
 ## macOS
 
-Ainda não testado. O roteiro `macOS` do GitHub Actions gera um `.dmg` sem assinatura da Apple; o sistema pede confirmação para abri-lo.
+O roteiro `macOS` do GitHub Actions gera um `.dmg` para Apple Silicon. Abra-o e copie o ExSQL para a pasta Aplicativos. O pacote não tem assinatura da Apple, por isso o sistema bloqueia a primeira abertura; libere em Ajustes do Sistema > Privacidade e Segurança.
+
+Os testes automáticos passam no macOS 26, com SQLite e PostgreSQL 17. O uso diário, a liberação da primeira abertura, os Macs com Intel e os outros bancos não foram testados.
+
+No PostgreSQL, instale `libpq` pelo Homebrew e informe o arquivo `libpq.dylib` no campo Biblioteca.
 
 ## Biblioteca cliente
 

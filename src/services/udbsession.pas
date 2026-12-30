@@ -102,7 +102,7 @@ type
 implementation
 
 uses
-  dynlibs, ctypes, uconnfactory, sqlite3dyn, postgres3dyn, ibase60dyn, mysql80dyn;
+  dynlibs, ctypes, uconnfactory, sqlite3dyn, postgres3dyn, {$IF FPC_FULLVERSION >= 30204}PQConnection,{$ENDIF} ibase60dyn, mysql80dyn;
 
 { TTabTransaction }
 
@@ -298,7 +298,12 @@ begin
         begin
           GetCancel := TPQGetCancel(GetProcedureAddress(Postgres3LibraryHandle, 'PQgetCancel'));
           if Assigned(GetCancel) then
+            { Desde o Free Pascal 3.2.4, Handle é um objeto do driver. }
+            {$IF FPC_FULLVERSION >= 30204}
+            FCancelHandle := GetCancel(TPGHandle(FConnection.Handle).NativeConn);
+            {$ELSE}
             FCancelHandle := GetCancel(FConnection.Handle);
+            {$ENDIF}
         end;
       dbMySQL, dbMariaDB:
         begin

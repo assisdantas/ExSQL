@@ -10,7 +10,7 @@ unit umenubar;
 interface
 
 { Chamar depois de criar a janela. }
-procedure KeepMenuBarItems(aWnd: THandle);
+procedure KeepMenuBarItems(aWnd: PtrUInt);
 
 implementation
 
@@ -67,12 +67,12 @@ begin
   end;
 end;
 
-procedure KeepMenuBarItems(aWnd: THandle);
+procedure KeepMenuBarItems(aWnd: PtrUInt);
 begin
   SetWindowSubclass(aWnd, @MenuBarProc, ID_MENUBAR, 0);
 end;
 {$ELSE}
-procedure KeepMenuBarItems(aWnd: THandle);
+procedure KeepMenuBarItems(aWnd: PtrUInt);
 begin
 end;
 {$ENDIF}

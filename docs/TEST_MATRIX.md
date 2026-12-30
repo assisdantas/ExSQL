@@ -1,6 +1,6 @@
 # Matriz de testes
 
-Resultados de 29/12/2026, no Windows 11, com Lazarus 4.8 e FPC 3.2.2. Os nomes na coluna Teste são os dos testes em `tests/`. Como executá-los está em [BUILD.md](BUILD.md).
+Resultados de 29 e 30/12/2026, no Windows 11, com Lazarus 4.8 e FPC 3.2.2. Os nomes na coluna Teste são os dos testes em `tests/`. Como executá-los está em [BUILD.md](BUILD.md).
 
 ## Resumo
 
@@ -10,7 +10,7 @@ Resultados de 29/12/2026, no Windows 11, com Lazarus 4.8 e FPC 3.2.2. Os nomes n
 | Telas (46 dos 127), tema escuro | Aprovado | Aprovado |
 | Vazamentos de memória nos testes | Nenhum | Nenhum |
 
-## Linux e pacotes
+## Linux, macOS e pacotes
 
 | Item | Resultado |
 |---|---|
@@ -19,7 +19,11 @@ Resultados de 29/12/2026, no Windows 11, com Lazarus 4.8 e FPC 3.2.2. Os nomes n
 | Pacote `.deb` no Debian 13 e no Ubuntu 24.04: instalar, abrir, fechar e remover | Aprovado |
 | Instaladores do Windows, 64 e 32 bits: instalar, abrir e desinstalar | Aprovado, sem administrador |
 | Atualizar da 1.1.0 para a 1.2.0 com o programa aberto, 64 bits | Aprovado |
-| macOS | Não testado |
+| 126 testes locais no macOS 26, Apple Silicon, com Lazarus 4.8 e FPC 3.2.4 | Aprovado; o outro teste é exclusivo do Windows |
+| PostgreSQL 17 no macOS 26 (17 testes) | Aprovado |
+| Pacote `.dmg` no macOS 26: instalar, abrir e fechar | Aprovado, sem passar pelo bloqueio de aplicativo baixado da internet |
+| Memória nos testes de tela do macOS | 174 blocos (26 KB) não liberados, de origem não identificada |
+| Uso diário no macOS, Macs com Intel e outros bancos no macOS | Não testado |
 
 ## Por banco
 

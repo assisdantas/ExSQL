@@ -6,7 +6,7 @@
 |---|---|
 | Windows | DPAPI: só o mesmo usuário, no mesmo computador, consegue ler |
 | Linux | AES-256, com uma chave aleatória guardada no chaveiro da sessão |
-| macOS | AES-256, com a chave no Keychain; não testado |
+| macOS | AES-256, com uma chave aleatória guardada no Keychain |
 
 - Programas executados com o seu usuário podem pedir a senha ao sistema, como o ExSQL faz.
 - A senha permanece na memória enquanto a conexão está aberta.

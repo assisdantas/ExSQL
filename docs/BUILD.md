@@ -28,9 +28,11 @@ A versão vem de `exsql.lpi`, em *Opções do projeto > Informações da versão
 |---|---|---|
 | Windows | `scripts\package.ps1` | Inno Setup 6.6 ou mais novo e um Lazarus de 64 e outro de 32 bits |
 | Debian e Ubuntu | `scripts/package-linux.sh` | `lazbuild`, `lcl-gtk2` e `dpkg-deb` |
-| macOS | `scripts/package-macos.sh` | Um Mac; não testado |
+| macOS | `scripts/package-macos.sh` | Um Mac com `lazbuild` |
 
 O roteiro `.github/workflows/macos.yml` gera o pacote do macOS a cada envio para a `main`, roda os testes e abre o programa. O Free Pascal para macOS não inclui `mssqlconn`; o roteiro mostra como compilá-lo.
+
+No macOS com Apple Silicon, o Free Pascal 3.2.4 corrompe datas quando o `heaptrc` está ativo, como no modo Debug. O roteiro compila os testes sem ele, e o modo Release não o usa.
 
 ## Ícones
 

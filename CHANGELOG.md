@@ -4,7 +4,7 @@
 
 ### Novo
 
-- Instaladores para Windows em 64 e 32 bits e pacote `.deb` para Linux.
+- Instaladores para Windows em 64 e 32 bits, pacote `.deb` para Linux e `.dmg` para macOS.
 - Uma sessão por aba, com execuções simultâneas, cancelamento, Commit, Rollback e autocommit.
 - Explorador com schemas, views, chaves, índices, rotinas, triggers, sequências, usuários e DDL.
 - Exportação para CSV, JSON, XLSX, HTML, XML e SQL INSERT.

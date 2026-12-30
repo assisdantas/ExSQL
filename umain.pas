@@ -361,7 +361,7 @@ implementation
 {$R *.lfm}
 
 uses
-  umenubar, Contnrs, IniFiles, DB, Clipbrd, LCLProc, LResources, SynEditKeyCmds, ucreateconn, uabout, uhistory, uconnstore, uhistorystore, ulog, upaths,
+  ucocoa, umenubar, Contnrs, IniFiles, DB, Clipbrd, LCLProc, LResources, SynEditKeyCmds, ucreateconn, uabout, uhistory, uconnstore, uhistorystore, ulog, upaths,
   usavedsql, usqltext, usqlformat, usnippets, uexplorer, ucompletion, upreferences, uexportform, usavedsqlform,
   uicons, umessages, utheme;
 
@@ -1139,6 +1139,7 @@ begin
   if Assigned(FRecovery) then FRecovery.Discard(Tab.RecoveryId);
   cmpSQL.RemoveEditor(Tab.Editor);
   Tab.Free;
+  DropPendingResize;
   UpdateActions;
 end;
 

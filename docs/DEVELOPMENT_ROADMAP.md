@@ -78,7 +78,8 @@ SQL Server e Oracle foram validados depois, junto com a Fase 5; no Oracle, só p
 
 - Instaladores para Windows, pacote `.deb`, licença GPL 3.0 e documentação final: T09, T10.
 - Senhas protegidas pelo chaveiro no Linux e no macOS.
-- Levados adiante: validar no macOS, assinar os instaladores e testar os demais bancos no Linux.
+- macOS validado por testes automáticos no GitHub Actions.
+- Levados adiante: uso diário no macOS, assinar os instaladores e testar os demais bancos no Linux e no macOS.
 
 ## Riscos
 

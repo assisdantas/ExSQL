@@ -7,7 +7,7 @@ Os números de linha se referem ao commit auditado, `7b526db`.
 | Itens | Situação |
 |---|---|
 | D01 a D19 | Corrigidos |
-| S01 | Corrigido com DPAPI no Windows e com o chaveiro no Linux e no macOS; este não foi testado. A chave antiga continua em `ulegacycipher.pas`, só para migrar senhas |
+| S01 | Corrigido com DPAPI no Windows e com o chaveiro no Linux e no macOS. A chave antiga continua em `ulegacycipher.pas`, só para migrar senhas |
 | S02, T01, T02, T03, T05, T06, T07, T11 | Corrigidos |
 | S04 | Parcial: a senha sai do formulário ao fechar; a SQLDB ainda a mantém na conexão aberta |
 | S03 | Corrigido para os formatos conhecidos de senha; o registro pode ser desativado |

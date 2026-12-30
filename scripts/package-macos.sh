@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compila o ExSQL em modo Release e gera o aplicativo em um .dmg, em dist/.
 # Só funciona no macOS, com lazbuild no PATH e o pacote dcpcrypt registrado.
-# Ainda não foi validado em um Mac. O aplicativo sai sem assinatura da Apple.
+# O aplicativo sai sem assinatura da Apple.
 # Uso: scripts/package-macos.sh
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)

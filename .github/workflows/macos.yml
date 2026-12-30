@@ -22,10 +22,11 @@ jobs:
           brew install fpc
           # O pacote para macOS não traz o driver do SQL Server; compila o da mesma versão.
           units="$(dirname "$(find -L "$(brew --prefix fpc)" -name sqldb.ppu | head -n 1)")"
+          tag="release_$(fpc -iV | tr . _)"
           mkdir "$RUNNER_TEMP/mssql"
           cd "$RUNNER_TEMP/mssql"
           for file in dblib/src/dblib.pp fcl-db/src/sqldb/mssql/mssqlconn.pp; do
-            curl -fsSLO "https://gitlab.com/freepascal.org/fpc/source/-/raw/release_3_2_2/packages/$file"
+            curl -fsSLO "https://gitlab.com/freepascal.org/fpc/source/-/raw/$tag/packages/$file"
           done
           fpc -FU"$units" mssqlconn.pp
 
@@ -51,7 +52,11 @@ jobs:
           if-no-files-found: error
 
       - name: Compilar os testes
-        run: lazbuild -B --ws=cocoa tests/exsql_tests.lpi > build.log 2>&1 || { grep -E 'Error:|Fatal:' build.log; exit 1; }
+        run: |
+          # Com o heaptrc, o Free Pascal 3.2.4 perde o resultado de funções Double no
+          # ARM64: ele libera os textos locais sem preservar o registrador do retorno.
+          sed -i '' '/UseHeaptrc/d' tests/exsql_tests.lpi
+          lazbuild -B --ws=cocoa tests/exsql_tests.lpi > build.log 2>&1 || { grep -E 'Error:|Fatal:' build.log; exit 1; }
 
       - name: PostgreSQL
         run: |

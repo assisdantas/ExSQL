@@ -24,7 +24,7 @@ Os códigos `D` remetem a [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md). Os resultados 
 | Ícones | Testado | Próprios, em botões, menus e árvore; um por tipo de objeto |
 | Indicadores de conexão e execução | Testado | Na árvore, nas abas e na barra de status |
 | Linux | Testado | Debian 13 e Ubuntu 24.04, 64 bits; bancos testados: SQLite e PostgreSQL. O tema segue o do sistema |
-| macOS | Implementado | Nunca compilado; depende do GitHub Actions ou de um Mac |
+| macOS | Testado | Só por testes automáticos, no macOS 26 com Apple Silicon; bancos testados: SQLite e PostgreSQL |
 
 ## Conexões
 
@@ -107,8 +107,8 @@ Os conectores validados estão em [DATABASE_SUPPORT.md](DATABASE_SUPPORT.md).
 
 | Funcionalidade | Estado | Observação |
 |---|---|---|
-| Proteção de senhas | Testado | DPAPI no Windows e chaveiro no Linux; Keychain no macOS, não testado |
+| Proteção de senhas | Testado | DPAPI no Windows, chaveiro no Linux e Keychain no macOS |
 | Criptografia da conexão | Testado | PostgreSQL, MySQL, MariaDB e Firebird; os demais não têm opção no driver |
 | Testes automatizados | Testado | 127 locais, mais 16 por servidor configurado; 17 no PostgreSQL, no MySQL, no MariaDB e no SQL Server; 10 no ODBC; 9 no Oracle; mais 1 de criptografia |
-| Integração contínua | Parcial | Só a compilação para macOS, ainda não executada |
-| Instalador e pacotes | Testado | Windows em 64 e 32 bits, e `.deb`; sem assinatura digital |
+| Integração contínua | Parcial | Só para macOS: compila, testa e gera o pacote |
+| Instalador e pacotes | Testado | Windows em 64 e 32 bits, `.deb` e `.dmg`; sem assinatura digital |

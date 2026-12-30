@@ -21,7 +21,7 @@ procedure InitTheme(aMode: TThemeMode);
 function DarkTheme: Boolean;
 function ThemeColors: TThemeColors;
 { Chamar depois de criar a janela de um formulário com menu. }
-procedure ApplyThemeToMenuBar(aWnd: THandle);
+procedure ApplyThemeToMenuBar(aWnd: PtrUInt);
 
 implementation
 
@@ -93,7 +93,7 @@ begin
   {$ENDIF}
 end;
 
-procedure ApplyThemeToMenuBar(aWnd: THandle);
+procedure ApplyThemeToMenuBar(aWnd: PtrUInt);
 begin
   {$IFDEF WINDOWS}
   if FDark then DarkenMenuBar(aWnd);

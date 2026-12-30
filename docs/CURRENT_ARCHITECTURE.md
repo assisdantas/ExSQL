@@ -37,6 +37,7 @@ Aplicação LCL de processo único. Os serviços não dependem de formulários.
 | `src/ui/uicons` | Ícones do programa, lidos de `icons.res` |
 | `src/ui/umessages` | Avisos, erros, confirmações e perguntas |
 | `src/ui/umenubar` | Contorna um defeito da LCL que apagava os itens da barra de menus |
+| `src/ui/ucocoa` | Contorna um defeito da LCL no macOS que usava controles já destruídos |
 | `src/ui/utheme`, `udarkmode` | Escolha do tema, cores do editor e tema escuro no Windows |
 | `src/ui/ublockselector` | Seleção automática do bloco SQL |
 | `uconnfactory` | Configura cada driver e carrega a biblioteca cliente |

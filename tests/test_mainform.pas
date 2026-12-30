@@ -1345,6 +1345,8 @@ var
 begin
   try
     frmMain.Show;
+    { Em uma tela menor que a janela, o macOS já a abre maximizada. }
+    frmMain.WindowState := wsNormal;
     frmMain.SetBounds(60, 70, 810, 560);
     frmMain.pnlExplorer.Width := 233;
     Pump(100);
